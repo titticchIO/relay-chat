@@ -1,0 +1,26 @@
+# Binaries and build artifacts
+webapi
+*.exe
+*.out
+
+# SQLite databases and backups
+*.db
+*.db-wal
+*.db-shm
+*.db.bak*
+
+# Node / Frontend
+node_modules/
+webui/node_modules/
+webui/dist/
+webui/.yarn/
+webui/.pnp.*
+
+# Runtime media uploads (keep standard default avatars)
+storage/conversations/
+storage/groups/
+storage/users/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

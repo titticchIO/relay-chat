@@ -1,0 +1,105 @@
+openapi: 3.0.0
+servers:
+  - url: "http://localhost:3000"
+info:
+  title: Relay Chat
+  description: Relay Chat REST API for private and group messaging
+  version: 1.0.0
+
+paths:
+  /users/:
+    # da fareeeeeeeeee
+    get:
+        operationId: getUsers
+        summary: Get the list of all the users
+        parameters:
+          - $ref: "#/components/parameters/Username"
+        description: |
+          The response contains the list of all the users.
+          It contains the information about the users
+        responses:
+          "200":
+            description: List of users returned
+            content:
+              application/json:
+                schema:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/UserInfo"
+      
+
+  /users/{userId}:
+    parameters: 
+      - $ref: "#/components/parameters/UserId"
+    put:
+      summary: create a user
+      description: |
+        Create the user
+      requestBody:
+        description: Dati dell'utente da creare
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserInfo"
+
+      responses:
+        "200":
+          description: An existing user is reset    #credo sia meglio levarlo e mettere un errore
+        "201":
+          description: A new user is created
+
+  #credo vada modificato perche' deve prendere in input username, foto profilo e biografia(opzionale)
+
+
+
+    get:
+      summary: return the user information
+      description:
+        Return the information about the user (username, 
+        profile photo, bio)
+      responses: 
+        "200":
+          description: Request accepted, information about the user listed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserInfo"
+
+
+
+
+
+components:
+  schemas:
+    UserInfo:
+      title: User Info
+      type: object
+      properties:
+        username: {type: string}
+        photoProfile: {type: string}
+        bio: {type: string}
+
+
+  parameters:
+    Username: 
+      schema:
+        type: string
+        description: e.g., /users?username=alice
+      name: username
+      in: query
+      required: false
+      description: this is the user username
+
+    UserId: 
+      schema:
+        type: integer
+        description: e.g., /users/10
+      name: userId
+      in: path
+      required: true
+      description: this is the user id
+
+    
+
+
