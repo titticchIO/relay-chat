@@ -7,13 +7,199 @@ info:
   version: 1.0.0
 
 paths:
+  /me/username:  
+    put:
+      operationId: setMyUserName
+      summary: Set the username of the logged user
+      description: Set the username of the logged user with a string given in input
+      requestBody:
+        description: username dell'utente da impostare
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: 
+                  type: string
+      responses:
+        "200":
+          description: |
+            The username has been set
+
+  /me/profilePhoto:    
+    put:
+      operationId: setMyPhoto
+      summary: Changes the profile photo
+      description: changes the profile photo of the logged user
+      requestBody:
+        description: Profile photo as base64 encoded string
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Image"
+      responses:
+        "200":
+          description: Profile photo updated
+        "400":
+          description: Invalid image format
+
+  
+
+  /me/conversations:     
+    get:
+      operationId: getMyConversations
+      summary: return all the conversations
+      description: return all the conversations with a preview of the message, the image of the conversation, the name of the contact/group
+      responses:
+        "200":
+          description: conversations returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversations"
+            
+
+
+
+
+  /me/conversations/{conversationId}/messages:    
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    get:
+      operationId: getConversation
+      summary: Return all the messages from the single conversation   # da sistemare le conversazioni con logica per gruppi
+      description: DE DEFINIRE meglio
+      responses:
+        '200':
+          description: List of all messages returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+    post:
+      operationId: sendMessage
+      summary: Send a message
+      description: DA fareeeeeeeeee
+      requestBody:   #da sistemare, devo mettere testo o media
+        description: message to be sent
+        content:
+          application/json:
+            schema:
+              type: string
+              example: "ciaooo"
+      responses:
+        "201": 
+          description: The message has been sent successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+
+
+    
+
+
+
+
+
+# Una volta che un messaggio è stato creato (con POST), il server gli assegna un messageId (es. msg_abc123). Questo ID è univoco in tutto il tuo database.
+
+# Dato che msg_abc123 è unico, non hai bisogno di sapere anche il {cid} per trovarlo.
+
+
+  /me/messages/{messageId}:  
+    parameters:
+      - $ref: "#/components/parameters/MessageId"
+    get:       #non so se serve
+      operationId: getMessage
+      summary: Return the single message
+      description: It returns the single message with text and/or media, timestamp and sender
+      responses:
+        '200':
+          description: message returned
+          content:
+            multipart/form-data::
+              schema:
+                $ref: "#/components/schemas/Message"
+    delete:
+      operationId: deleteMessage
+      summary: Delete the single message
+      description: Remove a reaction previously added by the authenticated user
+      responses: 
+        '200':
+          description: Message eliminated
+
+  /me/messages/{messageId}/comments:
+    parameters:
+      - $ref: "#/components/parameters/MessageId"
+    put:
+      operationId: commentMessage
+      summary: Comment the message
+      description: Remove a reaction previously added by the authenticated user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Emoticon"
+      responses:
+        '201':
+          description: Message commented
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reaction"
+    get:
+      operationId: seeReactions
+      summary: See the reactions of a message
+      description: Remove a reaction previously added by the authenticated user
+      responses:
+        "200":
+          description: Reactions of the message returned
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Reaction"
+
+    #uncommentMessage  un commento e' determinato dallo user e dal messaggio
+    
+
+  /me/messages/{messageId}/comments/{commentId}:
+    parameters:
+      - $ref: "#/components/parameters/MessageId"
+      - $ref: "#/components/parameters/CommentId"
+    delete:
+      operationId: uncommentMessage
+      summary: delete the comment 
+      description: Remove a reaction previously added by the authenticated user
+      responses:
+        "200":
+          description: "Comment eliminated"
+
+
+  #/me/conversations/{conversationId}/messages/{messageId}:   #forwardMessage, commentMessage, uncommentMessage, deleteMessage
+
+  # /me/conversations/{conversationId}/members:     
+
+  # /me/conversations/{conversationId}/setting:    
+
+  # /me/conversations/{conversationId}/members/{userId}:   #removeUser
+
+  # /me/conversations/{conversationId}/members/me: 
+
+
+
+
   /users/:
     # da fareeeeeeeeee
     get:
         operationId: getUsers
         summary: Get the list of all the users
         parameters:
-          - $ref: "#/components/parameters/Username"
+          - $ref: "#/components/parameters/Username"    #SERVE PER FILTRARE L'UTENTE IN BASE ALL'USERNAME
         description: |
           The response contains the list of all the users.
           It contains the information about the users
@@ -26,11 +212,6 @@ paths:
                   type: array
                   items:
                     $ref: "#/components/schemas/UserInfo"
-      
-
-  /users/{userId}:
-    parameters: 
-      - $ref: "#/components/parameters/UserId"
     put:
       summary: create a user
       description: |
@@ -49,10 +230,13 @@ paths:
         "201":
           description: A new user is created
 
+      
   #credo vada modificato perche' deve prendere in input username, foto profilo e biografia(opzionale)
 
 
-
+  /users/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
     get:
       summary: return the user information
       description:
@@ -79,6 +263,111 @@ components:
         username: {type: string}
         photoProfile: {type: string}
         bio: {type: string}
+    
+    Image:
+      title: Image
+      type: object
+      properties:
+        image: 
+          type: string
+          format: byte
+          description: base64 encoded image
+
+    Message:
+      title: Message
+      type: object
+      properties:
+        message:
+          type: string
+          description: Testo del messaggio
+          example: "Ciao"
+        media:
+          type: array
+          items: 
+            type: string
+            format: binary
+          description: File allegati 
+        timestamp:
+          type: string
+          format: date-time
+          description: Data e ora di invio del messaggio
+          example: "2025-11-13T14:30:00Z"
+        sender:   
+          $ref: "#/components/schemas/UserInfo"
+          description: user sender
+          
+      required:
+        - timestamp
+        - sender
+      anyOf:
+        - required: ["message"]
+        - required: ["media"]
+
+    Conversation:
+      title: Conversation
+      type: object
+      properties:
+        id:
+          type: integer
+          description: id of the conversation
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+          description: all the messages from the conversation
+        
+      description: Conversation with info and messages
+
+    ConversationPreview:
+      title: ConversationPreview
+      type: object
+      description: preview of the conversation (last message, photo, name)
+      properties:
+        lastMessage:
+          $ref: "#/components/schemas/Message"
+        photo:
+          $ref: "#/components/schemas/Image"
+        name:
+          type: string
+          description: name of the conversation
+      required:
+        - lastMessage
+        - photo
+        - name
+
+    Conversations:
+      title: Conversations
+      type: array
+      description: list of all the conversations
+      items: 
+        $ref: "#/components/schemas/ConversationPreview"
+
+
+
+    Emoticon:
+      title: Emoticon
+      type: string  #da sistemare per mettere solo emoticon
+      description: a single emoticon
+
+    Reaction:
+      title: Reaction
+      type: object
+      description: Reaction of the message
+      properties:
+        emoticon:
+          $ref: "#/components/schemas/Emoticon"
+          description: Emoticon of the reaction
+        user:
+          $ref: "#/components/schemas/UserInfo"
+          description: User who has reacted
+
+
+        
+
+
+
+          
+
 
 
   parameters:
@@ -99,6 +388,33 @@ components:
       in: path
       required: true
       description: this is the user id
+
+    ConversationId:
+      schema:
+        type: integer
+        description: e.g., /me/conversations/17
+      name: conversationId
+      in: path
+      required: true
+      description: this is the conversation id
+
+    MessageId:
+      schema:
+        type: integer
+        description: e.g., /me/conversations/{conversationId}/23
+      name: messageId
+      in: path
+      required: true
+      description: this is the message id
+
+    CommentId:
+      schema:
+        type: integer
+        description: the id of the comment
+      name: commentId
+      in: path
+      required: true
+      description: the id of the comment
 
     
 
