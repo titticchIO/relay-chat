@@ -182,7 +182,56 @@ paths:
 
   #/me/conversations/{conversationId}/messages/{messageId}:   #forwardMessage, commentMessage, uncommentMessage, deleteMessage
 
-  # /me/conversations/{conversationId}/members:     
+  /me/conversations/{conversationId}/members:     
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    post:
+      operationId: addToGroup
+      summary: add members to the group
+      description: DA fareeeeeeeeee
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MembersToBeAdded"
+      responses:
+        "200":
+          description: Members added successfully
+
+  /me/conversations/{conversationId}/groupPhoto:   
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    put:
+      operationId: setGroupPhoto
+      summary: set the photo of the group
+      description: Remove a reaction previously added by the authenticated user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Image"
+      responses:
+        "200":
+          description: Photo of the group set successfully
+
+  /me/conversations/{conversationId}/groupName:   
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    put:
+      operationId: setGroupName
+      summary: set the name of the group
+      description: Remove a reaction previously added by the authenticated user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: string
+              description: name of the group
+      responses:
+        "200":
+          description: photo of the group set successfully
+
+
 
   # /me/conversations/{conversationId}/setting:    
 
@@ -303,7 +352,7 @@ components:
         - required: ["message"]
         - required: ["media"]
 
-    Conversation:
+    ConversationBase:
       title: Conversation
       type: object
       properties:
@@ -315,8 +364,65 @@ components:
           items:
             $ref: "#/components/schemas/Message"
           description: all the messages from the conversation
-        
+        type:
+          type: string
+          enum: [private, group]
+          description: type of the conversation
+      required: [id, type]
       description: Conversation with info and messages
+
+    PrivateConversation:
+      allOf: 
+        - $ref: "#/components/schemas/ConversationBase"
+        - type: object
+          properties:
+            participants:
+              type: array
+              minItems: 2
+              maxItems: 2
+              items:
+                $ref: "#/components/schemas/UserInfo"
+              description: The two users of the conversation
+          required: [participants]
+    
+    GroupConversation:
+      allOf:
+        - $ref: "#/components/schemas/ConversationBase"
+        - type: object
+          properties:
+            groupName: 
+              type: string
+              description: Name of the group
+            groupPhoto:
+              $ref: "#/components/schemas/Image"
+              description: Photo of the group
+            members:
+              type: array
+              minItems: 2
+              items: 
+                $ref: "#/components/schemas/UserInfo"
+              description: Members of the group
+            admins:
+              type: array
+              minItems: 1
+              items: 
+                $ref: "#/components/schemas/UserInfo"
+              description: Admins of the group
+      required: [groupName, groupPhoto, members, admins]
+
+    Conversation:
+      title: Conversation
+      description: Conversation with all the info
+      oneOf:
+        - $ref: "#/components/schemas/PrivateConversation"
+        - $ref: "#/components/schemas/GroupConversation"
+      discriminator:
+        propertyName: type
+        mapping:
+          private: "#/components/schemas/PrivateConversation"
+          group: "#/components/schemas/GroupConversation"
+
+    
 
     ConversationPreview:
       title: ConversationPreview
@@ -361,6 +467,18 @@ components:
           $ref: "#/components/schemas/UserInfo"
           description: User who has reacted
 
+    MembersToBeAdded:
+      title: MembersToBeAdded
+      type: object
+      properties:
+        userIds:
+          type: array
+          items:
+            type: integer
+          minItems: 1
+          description: list of users to be added
+          example: [10,30,50]
+      required: [userIds]
 
         
 
