@@ -131,6 +131,24 @@ paths:
         '200':
           description: Message eliminated
 
+
+  /me/messages/{messageId}/forward:
+    post:
+      operationId: forwardMessage
+      summary: forward a message
+      description: DA fareeeeeeeeee
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Forward"
+      responses:
+        "200":
+          description: message forwarded successfully
+
+
+
+
   /me/messages/{messageId}/comments:
     parameters:
       - $ref: "#/components/parameters/MessageId"
@@ -237,9 +255,16 @@ paths:
 
   # /me/conversations/{conversationId}/members/{userId}:   #removeUser
 
-  # /me/conversations/{conversationId}/members/me: 
-
-
+  /me/conversations/{conversationId}/members/me: 
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    delete:
+      operationId: leaveGroup
+      summary: Leave the group
+      description: DA fareeeeeeeeee
+      responses:
+        "204":
+          description: User left the group successfully
 
 
   /users/:
@@ -481,6 +506,20 @@ components:
       required: [userIds]
 
         
+    Forward:
+      title: Forward
+      type: object
+      properties:
+        messageId:
+          type: integer
+          description: id of the message to be forwarded
+        conversationIds:
+          type: array
+          items:
+            type: integer
+          minItems: 1
+          description: list of conversation where the message will be forwarded
+      required: [messageId, conversationIds]
 
 
 
