@@ -1,33 +1,70 @@
 openapi: 3.0.0
 servers:
-  - url: "http://localhost:3000"
+  - url: "http://localhost:3000/v1"
 info:
   title: Relay Chat
   description: Relay Chat REST API for private and group messaging
   version: 1.0.0
+tags:
+  - name: Session management
+    description: Authentication and session handling
+  - name: Users
+    description: User profile and management
+  - name: Conversations
+    description: Chat conversations (private and group)
+  - name: Messages
+    description: Sending and managing messages
+security:
+  - LegacyAuth: []
+
 
 paths:
   /me/username:  
     put:
+      tags: [Users]
       operationId: setMyUserName
       summary: Set the username of the logged user
       description: Set the username of the logged user with a string given in input
       requestBody:
         description: username dell'utente da impostare
+        required: true
         content:
           application/json:
             schema:
               type: object
+              description: Object containing the new username
               properties:
                 username: 
                   type: string
+                  description: The new username string
+                  minLength: 3
+                  maxLength: 50
+                  pattern: '^[a-zA-Z0-9_-]+$'
+              required: [username]
       responses:
         "200":
-          description: |
-            The username has been set
+          description: Username updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserInfo"
+              example:
+                id: 123
+                username: "new_username"
+                photoProfile:
+                  image: "https://example.com/photo.jpg"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
-  /me/profilePhoto:    
+  /me/profile_photo:    
     put:
+      tags: [Users]
       operationId: setMyPhoto
       summary: Changes the profile photo
       description: changes the profile photo of the logged user
@@ -35,19 +72,43 @@ paths:
         description: Profile photo as base64 encoded string
         required: true
         content:
-          application/json:
+          multipart/form-data::
             schema:
-              $ref: "#/components/schemas/Image"
+              $ref: "#/components/schemas/PhotoUpload"
       responses:
         "200":
           description: Profile photo updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserInfo"
+              example:
+                id: 123
+                username: "user123"
+                photoProfile:
+                  image: "https://example.com/new_photo.jpg"
         "400":
-          description: Invalid image format
-
-  
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          description: Image too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: Unsupported media type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /me/conversations:     
     get:
+      tags: [Conversations]
       operationId: getMyConversations
       summary: return all the conversations
       description: return all the conversations with a preview of the message, the image of the conversation, the name of the contact/group
@@ -57,19 +118,61 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Conversations"
-            
+                description: List of conversation previews
+                type: object
+                properties:
+                  conversationsPreview:
+                    type: array
+                    minItems: 0
+                    maxItems: 1000
+                    description: Array of conversation previews
+                    items: 
+                      $ref: "#/components/schemas/ConversationPreview"
+                required: [conversationsPreview]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
-
-
+    post:
+      tags: [Conversations]
+      operationId: newConversation
+      summary: Create a new conversation
+      description: Create a new conversation with the choice between the group and the private message
+      requestBody:
+        description: People to be added to the conversation
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewConversation"
+      responses:
+        "201":
+          description: New conversation created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Private conversation already exists with this user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        
 
   /me/conversations/{conversationId}/messages:    
     parameters:
       - $ref: "#/components/parameters/ConversationId"
     get:
+      tags: [Messages]
       operationId: getConversation
-      summary: Return all the messages from the single conversation   # da sistemare le conversazioni con logica per gruppi
-      description: DE DEFINIRE meglio
+      summary: Return all the messages from the single conversation   
+      description: Return all the messages from the conversation and the infos about it
       responses:
         '200':
           description: List of all messages returned
@@ -77,17 +180,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Conversation"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '404':
+          description: Conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
     post:
+      tags: [Messages]
       operationId: sendMessage
       summary: Send a message
-      description: DA fareeeeeeeeee
-      requestBody:   #da sistemare, devo mettere testo o media
-        description: message to be sent
+      description: Send a message with text and/or media files (images, videos)
+      requestBody:
+        required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              type: string
-              example: "ciaooo"
+              $ref: "#/components/schemas/MessageToBeSent"
       responses:
         "201": 
           description: The message has been sent successfully
@@ -95,68 +208,173 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Message"
-
-
-
-    
-
-
-
-
-
-# Una volta che un messaggio è stato creato (con POST), il server gli assegna un messageId (es. msg_abc123). Questo ID è univoco in tutto il tuo database.
-
-# Dato che msg_abc123 è unico, non hai bisogno di sapere anche il {cid} per trovarlo.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
 
   /me/messages/{messageId}:  
     parameters:
       - $ref: "#/components/parameters/MessageId"
-    get:       #non so se serve
-      operationId: getMessage
-      summary: Return the single message
-      description: It returns the single message with text and/or media, timestamp and sender
-      responses:
-        '200':
-          description: message returned
-          content:
-            multipart/form-data::
-              schema:
-                $ref: "#/components/schemas/Message"
+    # get:       #non so se serve
+    #   operationId: getMessage
+    #   summary: Return the single message
+    #   description: It returns the single message with text and/or media, timestamp and sender
+    #   responses:
+    #     '200':
+    #       description: message returned
+    #       content:
+    #         application/json:
+    #           schema:
+    #             $ref: "#/components/schemas/Message"
     delete:
+      tags: [Messages]
       operationId: deleteMessage
-      summary: Delete the single message
-      description: Remove a reaction previously added by the authenticated user
+      summary: Delete a message
+      description: |-
+        Delete a message. Only the sender can delete their own messages.
+        The message will be deleted for all participants in the conversation.
       responses: 
-        '200':
-          description: Message eliminated
-
+        '204':
+          description: Message deleted successfully
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          description: Forbidden - user is not the message sender
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '404':
+          description: Message not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
 
   /me/messages/{messageId}/forward:
+    parameters:
+      - $ref: "#/components/parameters/MessageId"
     post:
+      tags: [Messages]
       operationId: forwardMessage
-      summary: forward a message
-      description: DA fareeeeeeeeee
+      summary: Forward a message
+      description: Forward a message to one or more conversations
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Forward"
+              description: List of target conversations
+              type: object
+              properties:
+                conversationIds:
+                  type: array
+                  items:
+                    type: integer
+                  minItems: 1
+                  maxItems: 20
+                  description: List of conversation IDs to forward the message to
+              required: [conversationIds]
       responses:
-        "200":
-          description: message forwarded successfully
+        "201":
+          description: Message forwarded successfully
+          content:
+            application/json:
+              schema:
+                description: Result of the forward operation
+                type: object
+                properties:
+                  forwardedMessages:
+                    type: array
+                    minItems: 0
+                    maxItems: 20
+                    description: List of successfully forwarded messages
+                    items:
+                      description: Details of a forwarded message
+                      type: object
+                      properties:
+                        conversationId:
+                          type: integer
+                          description: ID of the target conversation
+                        messageId:
+                          type: integer
+                          description: ID of the new message created
+                      required: [conversationId, messageId]
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Message or one or more conversations not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
+  /me/messages/{messageId}/reply:
+    parameters:
+      - $ref: "#/components/parameters/MessageId"
+    post:
+      tags: [Messages]
+      operationId: replyMessage
+      summary: Reply to a message
+      description: Reply to a message sending another message
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/MessageToBeSent"
+      responses:
+        "201":
+          description: Reply sent successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Message"
+                  - type: object
+                    properties:
+                      replyTo:
+                        type: integer
+                        description: ID of the message being replied to
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Original message not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
 
 
   /me/messages/{messageId}/comments:
     parameters:
       - $ref: "#/components/parameters/MessageId"
-    put:
+    post:
+      tags: [Messages]
       operationId: commentMessage
       summary: Comment the message
-      description: Remove a reaction previously added by the authenticated user
+      description: Comment the message with an emoticon
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -168,21 +386,56 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Reaction"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '404':
+          description: Message not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '409':
+          description: User already reacted to this message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
     get:
+      tags: [Messages]
       operationId: seeReactions
       summary: See the reactions of a message
-      description: Remove a reaction previously added by the authenticated user
+      description: See the reactions of a message with infos about the one who has reacted
       responses:
         "200":
           description: Reactions of the message returned
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Reaction"
-
-    #uncommentMessage  un commento e' determinato dallo user e dal messaggio
+                description: List of reactions
+                type: object
+                properties:
+                  comments:
+                    type: array
+                    minItems: 0
+                    maxItems: 1000
+                    description: List of reactions on the message
+                    items:
+                      $ref: "#/components/schemas/Reaction"
+                required: [comments]
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '404':
+          description: Message not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
     
 
   /me/messages/{messageId}/comments/{commentId}:
@@ -190,24 +443,41 @@ paths:
       - $ref: "#/components/parameters/MessageId"
       - $ref: "#/components/parameters/CommentId"
     delete:
+      tags: [Messages]
       operationId: uncommentMessage
       summary: delete the comment 
       description: Remove a reaction previously added by the authenticated user
       responses:
-        "200":
-          description: "Comment eliminated"
+        "204":
+          description: Reaction removed successfully
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          description: Forbidden - user can only delete their own reactions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '404':
+          description: Message or reaction not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
 
-
-  #/me/conversations/{conversationId}/messages/{messageId}:   #forwardMessage, commentMessage, uncommentMessage, deleteMessage
 
   /me/conversations/{conversationId}/members:     
     parameters:
       - $ref: "#/components/parameters/ConversationId"
     post:
+      tags: [Conversations]
       operationId: addToGroup
       summary: add members to the group
-      description: DA fareeeeeeeeee
+      description: add members to group by giving ids
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -215,61 +485,171 @@ paths:
       responses:
         "200":
           description: Members added successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupConversation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Forbidden - user is not a group admin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Conversation not found or not a group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: One or more users are already members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
-  /me/conversations/{conversationId}/groupPhoto:   
+  /me/conversations/{conversationId}/group_photo:   
     parameters:
       - $ref: "#/components/parameters/ConversationId"
     put:
+      tags: [Conversations]
       operationId: setGroupPhoto
       summary: set the photo of the group
-      description: Remove a reaction previously added by the authenticated user
+      description: set the photo of the group by giving an image
       requestBody:
+        required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: "#/components/schemas/Image"
+              $ref: "#/components/schemas/PhotoUpload"
       responses:
         "200":
-          description: Photo of the group set successfully
+          description: Group photo updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupConversation"
+        "400":
+          description: Invalid image data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Forbidden - user is not a group admin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Conversation not found or not a group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: Image too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
-  /me/conversations/{conversationId}/groupName:   
+  /me/conversations/{conversationId}/group_name:   
     parameters:
       - $ref: "#/components/parameters/ConversationId"
     put:
+      tags: [Conversations]
       operationId: setGroupName
       summary: set the name of the group
-      description: Remove a reaction previously added by the authenticated user
+      description: set the name of the group by giving a string
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              type: string
-              description: name of the group
+              type: object
+              description: Object containing the new group name
+              properties:
+                groupName:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: '^[A-Za-z0-9 _-]{1,100}$'
+                  description: name of the group
+              required: [groupName]
       responses:
         "200":
-          description: photo of the group set successfully
+          description: Group name updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupConversation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Conversation not found or not a group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
-
-
-  # /me/conversations/{conversationId}/setting:    
-
-  # /me/conversations/{conversationId}/members/{userId}:   #removeUser
 
   /me/conversations/{conversationId}/members/me: 
     parameters:
       - $ref: "#/components/parameters/ConversationId"
     delete:
+      tags: [Conversations]
       operationId: leaveGroup
       summary: Leave the group
-      description: DA fareeeeeeeeee
+      description: The authenticated user leave the group
       responses:
         "204":
-          description: User left the group successfully
+          description: Left group (or group deleted if last member)
+        "400":
+          description: Cannot leave a private conversation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Forbidden - user not a member or must transfer admin role first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Group not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Conflict - cannot leave while being sole admin with other members present
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
 
-  /users/:
-    # da fareeeeeeeeee
+  /users:
     get:
+        tags: [Users]
         operationId: getUsers
         summary: Get the list of all the users
         parameters:
@@ -277,105 +657,273 @@ paths:
         description: |
           The response contains the list of all the users.
           It contains the information about the users
+          It is possible to filter by username
         responses:
           "200":
             description: List of users returned
             content:
               application/json:
                 schema:
-                  type: array
-                  items:
-                    $ref: "#/components/schemas/UserInfo"
-    put:
+                  type: object
+                  description: Object containing the list of users
+                  properties:
+                    users:
+                      type: array
+                      minItems: 0
+                      maxItems: 1000
+                      description: List of users matching the criteria
+                      items: 
+                        $ref: "#/components/schemas/UserInfo"
+                      uniqueItems: true
+                  required: [users]
+          "400":
+            $ref: "#/components/responses/BadRequest"
+          "401":
+            $ref: "#/components/responses/Unauthorized"
+          "500":
+            $ref: "#/components/responses/InternalServerError"
+
+    post:
+      tags: [Users]
+      operationId: createUser
+      security: []
       summary: create a user
-      description: |
-        Create the user
+      description: Create the user
       requestBody:
         description: Dati dell'utente da creare
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: "#/components/schemas/UserInfo"
+              $ref: "#/components/schemas/UserToBeCreated"
 
       responses:
-        "200":
-          description: An existing user is reset    #credo sia meglio levarlo e mettere un errore
         "201":
-          description: A new user is created
-
-      
-  #credo vada modificato perche' deve prendere in input username, foto profilo e biografia(opzionale)
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserInfo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: Username already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
 
   /users/{userId}:
     parameters:
       - $ref: "#/components/parameters/UserId"
     get:
+      tags: [Users]
+      operationId: getUserInfo
       summary: return the user information
       description:
         Return the information about the user (username, 
         profile photo, bio)
       responses: 
         "200":
-          description: Request accepted, information about the user listed
+          description: User information returned successfully
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
 
 
-
+  /session/login:
+      parameters:
+        - $ref: "#/components/parameters/XAppBuild"
+        - $ref: "#/components/parameters/XAppVersion"
+        - $ref: "#/components/parameters/XAppLanguage"
+        - $ref: "#/components/parameters/XAppPlatform"
+      post:
+        tags: ["Session management"]
+        operationId: doLogin
+        security: []
+        summary: Log-in into system
+        description: |-
+          Perform a log-in action using username and password credentials.
+          Returns a token which can be used in authenticated requests.
+        requestBody:
+          content:
+            application/x-www-form-urlencoded:
+              schema:
+                type: object
+                description: Login credentials
+                properties:
+                  userid:
+                    type: string
+                    pattern: '^[a-zA-Z0-9]+$'
+                    minLength: 3
+                    maxLength: 255
+                    description: User's login identifier (username)
+                  password:
+                    type: string
+                    pattern: '^.*?$'
+                    minLength: 8
+                    maxLength: 255
+                    description: User's password
+        responses:
+          "200":
+            description: Login successful
+            headers:
+              X-Access-Token:
+                description: Access token for authenticated requests
+                schema: 
+                  type: string
+                  description: Access token for authenticated requests
+            content:
+              application/json:
+                schema:
+                  allOf:
+                    - $ref: "#/components/schemas/UserInfo"
+                    - type: object
+                      description: Authentication token object
+                      properties:
+                        token:
+                          type: string
+                          description: Authentication token  
+          "400": { $ref: "#/components/responses/BadRequest" }
+          "403":
+            description: Login failed
+            headers:
+              X-Message:
+                description: Error message
+                schema: 
+                  type: string 
+                  description: Error message
+            content:
+              application/json:
+                schema:
+                  $ref: "#/components/schemas/Error"
+          "500": { $ref: "#/components/responses/InternalServerError" }
 
 components:
   schemas:
-    UserInfo:
-      title: User Info
+    UserToBeCreated:
+      title: UserToBeCreated
+      description: Data required to register a new user
       type: object
       properties:
-        username: {type: string}
-        photoProfile: {type: string}
-        bio: {type: string}
+        username: 
+          type: string
+          description: username of the user
+          minLength: 3
+          maxLength: 50
+          pattern: '^[a-zA-Z0-9_-]+$'
+        photoProfile: 
+          $ref: "#/components/schemas/PhotoUpload"
+      required: [username]
+
+
+    UserInfo:
+      title: User Info
+      description: Public information about a user
+      type: object
+      properties:
+        id:
+          type: integer
+          description: user id
+        username: 
+          type: string
+          description: username of the user
+          minLength: 3
+          maxLength: 50
+          pattern: '^[a-zA-Z0-9_-]+$'
+        photoProfile: 
+          $ref: "#/components/schemas/ImageUri"
+      required : [id, username]
     
-    Image:
+    ImageUri:
       title: Image
+      description: Object containing the URL of an image
       type: object
       properties:
         image: 
           type: string
-          format: byte
-          description: base64 encoded image
+          format: url
+          minLength: 1
+          maxLength: 2048
+          pattern: '^https?://.+'
+          description: URL of the image
+      required : [image]
 
-    Message:
-      title: Message
+    MessageToBeSent:
+      title: MessageToBeSent
+      description: Payload for sending a new message (text and/or media)
       type: object
       properties:
         message:
           type: string
           description: Testo del messaggio
+          minLength: 1
+          maxLength: 5000
+          pattern: '^.*$'
           example: "Ciao"
         media:
           type: array
           items: 
             type: string
             format: binary
+            description: Media to be sent
+            minLength: 1
+            maxLength: 10485760
+          minItems: 1
+          maxItems: 10
+          description: File allegati (immagini, video)
+      additionalProperties: false
+      minProperties: 1
+
+    Message:
+      title: Message
+      description: Represents a message in a conversation
+      type: object
+      properties:
+        id:
+          type: integer
+          description: id of the message
+        message:
+          type: string
+          description: Testo del messaggio
+          minLength: 1
+          maxLength: 5000
+          pattern: '^.*$'
+          example: "Ciao"
+        media:
+          type: array
+          minItems: 0
+          maxItems: 10
+          items: 
+            $ref: "#/components/schemas/ImageUri"
           description: File allegati 
         timestamp:
           type: string
           format: date-time
+          minLength: 20
+          maxLength: 24
           description: Data e ora di invio del messaggio
           example: "2025-11-13T14:30:00Z"
         sender:   
-          $ref: "#/components/schemas/UserInfo"
-          description: user sender
-          
-      required:
-        - timestamp
-        - sender
-      anyOf:
-        - required: ["message"]
-        - required: ["media"]
+          $ref: "#/components/schemas/UserInfo" 
+      required: [id, timestamp, sender]
+      additionalProperties: false
+      minProperties: 4
 
     ConversationBase:
       title: Conversation
@@ -386,6 +934,8 @@ components:
           description: id of the conversation
         messages:
           type: array
+          minItems: 0
+          maxItems: 10000
           items:
             $ref: "#/components/schemas/Message"
           description: all the messages from the conversation
@@ -397,6 +947,7 @@ components:
       description: Conversation with info and messages
 
     PrivateConversation:
+      description: Details of a private conversation between two users
       allOf: 
         - $ref: "#/components/schemas/ConversationBase"
         - type: object
@@ -411,25 +962,30 @@ components:
           required: [participants]
     
     GroupConversation:
+      description: Details of a group conversation with multiple members
       allOf:
         - $ref: "#/components/schemas/ConversationBase"
         - type: object
           properties:
             groupName: 
               type: string
+              minLength: 1
+              maxLength: 100
+              pattern: '^[a-zA-Z0-9 _-]+$'
               description: Name of the group
             groupPhoto:
-              $ref: "#/components/schemas/Image"
-              description: Photo of the group
+              $ref: "#/components/schemas/ImageUri"
             members:
               type: array
               minItems: 2
+              maxItems: 256
               items: 
                 $ref: "#/components/schemas/UserInfo"
               description: Members of the group
             admins:
               type: array
               minItems: 1
+              maxItems: 256
               items: 
                 $ref: "#/components/schemas/UserInfo"
               description: Admins of the group
@@ -447,53 +1003,56 @@ components:
           private: "#/components/schemas/PrivateConversation"
           group: "#/components/schemas/GroupConversation"
 
-    
-
     ConversationPreview:
       title: ConversationPreview
       type: object
       description: preview of the conversation (last message, photo, name)
       properties:
+        id:
+          type: integer
+          description: id of the conversation
         lastMessage:
           $ref: "#/components/schemas/Message"
-        photo:
-          $ref: "#/components/schemas/Image"
+        conversationPhoto:
+          $ref: "#/components/schemas/ImageUri"
         name:
           type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[a-zA-Z0-9 _-]+$'
           description: name of the conversation
-      required:
-        - lastMessage
-        - photo
-        - name
-
-    Conversations:
-      title: Conversations
-      type: array
-      description: list of all the conversations
-      items: 
-        $ref: "#/components/schemas/ConversationPreview"
-
-
+      required: [id, conversationPhoto, name]
 
     Emoticon:
       title: Emoticon
-      type: string  #da sistemare per mettere solo emoticon
-      description: a single emoticon
+      description: Represents a single emoji character used for reactions
+      type: object  #da sistemare per mettere solo emoticon
+      properties:
+        emoji:
+          type: string
+          minLength: 1
+          maxLength: 10
+          pattern: '^.+$'
+          description: a single emoticon
+      required: [emoji]
 
     Reaction:
       title: Reaction
       type: object
       description: Reaction of the message
       properties:
+        id: 
+          type: integer
+          description: Id of the reaction
         emoticon:
           $ref: "#/components/schemas/Emoticon"
-          description: Emoticon of the reaction
         user:
           $ref: "#/components/schemas/UserInfo"
-          description: User who has reacted
+      required: [id, emoticon, user]
 
     MembersToBeAdded:
       title: MembersToBeAdded
+      description: List of user IDs to add to a group conversation
       type: object
       properties:
         userIds:
@@ -501,36 +1060,119 @@ components:
           items:
             type: integer
           minItems: 1
+          maxItems: 50
+          uniqueItems: true
           description: list of users to be added
           example: [10,30,50]
       required: [userIds]
-
         
-    Forward:
-      title: Forward
+    # Forward:
+    #   title: Forward
+    #   description: Payload for forwarding a message to other conversations
+    #   type: object
+    #   properties:
+    #     messageId:
+    #       type: integer
+    #       description: id of the message to be forwarded
+    #     conversationIds:
+    #       type: array
+    #       items:
+    #         type: integer
+    #       minItems: 1
+    #       maxItems: 20
+    #       description: list of conversation where the message will be forwarded
+    #   required: [messageId, conversationIds]
+    
+    PhotoUpload:
+      type: object
+      description: Photo to be uploaded
+      properties:
+        photo:
+          type: string
+          format: binary
+          description: Photo to be uploaded
+          minLength: 1
+          maxLength: 10485760
+      required: [photo]
+
+    NewConversation:
+      title: NewConversation
+      description: Payload for creating a new conversation (private or group)
       type: object
       properties:
-        messageId:
-          type: integer
-          description: id of the message to be forwarded
-        conversationIds:
+        type: 
+          type: string
+          enum: [private, group]
+          description: Type of the conversation
+        userIds:
           type: array
           items:
             type: integer
+            description: id of the user
           minItems: 1
-          description: list of conversation where the message will be forwarded
-      required: [messageId, conversationIds]
+          maxItems: 100
+          description: id of the users to be added
+        groupName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[a-zA-Z0-9 _-]+$'
+          description: Required only if type=group
+        groupPhoto:
+          $ref: "#/components/schemas/PhotoUpload"
+      required: [type, userIds]
+      oneOf:
+        - properties:
+            type: 
+              enum: [private]
+              description: Type of the conversation
+            userIds:
+              type: array
+              items:
+                type: integer
+                description: id of the user
+              minItems: 2
+              maxItems: 100
+              description: list of user ids to be added
+        - properties:
+            type:
+              enum: [group]
+              description: Type of the conversation
+            userIds:
+              type: array
+              items:
+                type: integer
+                description: id of the user
+              minItems: 2
+              maxItems: 100
+              description: list of user ids to be added
+            groupName:
+              type: string
+              minLength: 1
+              maxLength: 100
+              pattern: '^[a-zA-Z0-9 _-]+$'
+              description: Required only if type=group
+          required: [groupName]
 
-
+    Error:
+      title: Error
+      description: Error description
+      type: object
+      properties:
+        error:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A descriptive error message
 
           
-
-
-
   parameters:
     Username: 
       schema:
         type: string
+        minLength: 3
+        maxLength: 50
+        pattern: '^[a-zA-Z0-9_-]+$'
         description: e.g., /users?username=alice
       name: username
       in: query
@@ -573,6 +1215,85 @@ components:
       required: true
       description: the id of the comment
 
+    XAppVersion:
+      schema:
+        type: string
+        pattern: '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$'
+        minLength: 1
+        maxLength: 10
+      name: X-App-Version
+      in: header
+      required: true
+      description: App human readable version ("semantic version" format)
+      allowEmptyValue: false
+    XAppBuild:
+      schema: { type: integer }
+      name: X-App-Build
+      in: header
+      required: true
+      description: App build number
+      allowEmptyValue: false
+    XAppLanguage:
+      schema:
+        type: string
+        pattern: '^[a-z]{2}([-_][A-Z]{2})?$'
+        minLength: 2
+        maxLength: 5
+      name: X-App-Language
+      in: header
+      required: true
+      description: App language in ISO 639-1 format
+      allowEmptyValue: false
+    XAppPlatform:
+      schema:
+        type: string
+        enum: [ios, android]
+      name: X-App-Platform
+      in: header
+      required: true
+      description: App operating system / platform
+      allowEmptyValue: false
+
+  securitySchemes:
+    LegacyAuth:
+      type: apiKey
+      in: header
+      name: X-App-Token
+      description: |-
+        App session token value. This value is sent by the server in the login
+        and session refresh APIs.
+
+  responses:
+    BadRequest:
+        description: Bad request - invalid input parameters
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Unauthorized - user not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     
-
-
+    Forbidden:
+      description: Forbidden - user does not have permission
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    
+    Conflict:
+      description: Conflict - resource already exists
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
