@@ -1,0 +1,66 @@
+package database
+
+type User struct {
+	ID           int    `json:"id"`
+	Username     string `json:"username"`
+	PhotoProfile string `json:"photoProfile"`
+}
+
+func (db *appdbimpl) CreateUser(username string, photoProfile string) (int, error) {
+	res, err := db.c.Exec("INSERT INTO users (username, photoProfile) VALUES (?, ?)", username, photoProfile)
+	if err != nil {
+		return 0, err
+	}
+
+	lastInsertID, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+
+	return int(lastInsertID), nil
+}
+
+func (db *appdbimpl) GetUsers() ([]User, error) {
+	rows, err := db.c.Query("SELECT id, username, photoProfile FROM users")
+	if err != nil {
+		return nil, err
+	}
+
+	var users []User
+	for rows.Next() {
+		var u User
+		err := rows.Scan(&u.ID, &u.Username, &u.PhotoProfile)
+		if err != nil {
+			return nil, err
+		}
+		// Aggiungi l'utente alla lista
+		users = append(users, u)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return users, nil
+}
+
+func (db *appdbimpl) GetUsersByUsername(username string) ([]User, error) {
+	rows, err := db.c.Query("SELECT id, username, photoProfile FROM users WHERE username = ? ", username)
+	if err != nil {
+		return nil, err
+	}
+	var users []User
+	for rows.Next() {
+		var u User
+		err := rows.Scan(&u.ID, &u.Username, &u.PhotoProfile)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return users, nil
+}

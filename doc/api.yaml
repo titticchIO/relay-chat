@@ -1,6 +1,6 @@
 openapi: 3.0.0
 servers:
-  - url: "http://localhost:3000/v1"
+  - url: "http://localhost:3000"
 info:
   title: Relay Chat
   description: Relay Chat REST API for private and group messaging
