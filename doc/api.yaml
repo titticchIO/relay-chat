@@ -648,7 +648,7 @@ paths:
 
 
   /users:
-    get:
+    get:     
         tags: [Users]
         operationId: getUsers
         summary: Get the list of all the users
@@ -683,7 +683,7 @@ paths:
           "500":
             $ref: "#/components/responses/InternalServerError"
 
-    post:
+    post:   
       tags: [Users]
       operationId: createUser
       security: []
@@ -975,21 +975,21 @@ components:
               description: Name of the group
             groupPhoto:
               $ref: "#/components/schemas/ImageUri"
-            members:
-              type: array
-              minItems: 2
-              maxItems: 256
-              items: 
-                $ref: "#/components/schemas/UserInfo"
-              description: Members of the group
-            admins:
-              type: array
-              minItems: 1
-              maxItems: 256
-              items: 
-                $ref: "#/components/schemas/UserInfo"
-              description: Admins of the group
-      required: [groupName, groupPhoto, members, admins]
+            # members:
+            #   type: array
+            #   minItems: 2
+            #   maxItems: 256
+            #   items: 
+            #     $ref: "#/components/schemas/UserInfo"
+            #   description: Members of the group
+            # admins:
+            #   type: array
+            #   minItems: 1
+            #   maxItems: 256
+            #   items: 
+            #     $ref: "#/components/schemas/UserInfo"
+            #   description: Admins of the group
+      required: [groupName]
 
     Conversation:
       title: Conversation

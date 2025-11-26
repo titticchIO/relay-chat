@@ -11,6 +11,8 @@ type AppDatabase interface {
 	CreateUser(username string, photoProfile string) (int, error)
 	GetUsers() ([]User, error)
 	GetUsersByUsername(username string) ([]User, error)
+	GetConversation(id int) (Conversation, error)
+	SendMessage(cid int, mess string, media []string) (Message, error)
 	Ping() error
 }
 
@@ -28,18 +30,37 @@ func New(db *sql.DB) (AppDatabase, error) {
 	// Check if table exists. If not, the database is empty, and we need to create the structure
 	var tableName string
 	err := db.QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND
-	name='users' OR name='messages';`).Scan(&tableName)
+	name='users';`).Scan(&tableName)
 	if errors.Is(err, sql.ErrNoRows) {
 		sqlStmt := `
 		CREATE TABLE users (
 			id INTEGER NOT NULL PRIMARY KEY, 
-			username TEXT UNIQUE,
+			username TEXT NOT NULL UNIQUE,
 			photoProfile TEXT
 		);
 		CREATE TABLE messages (
 			id INTEGER NOT NULL PRIMARY KEY,
-			text TEXT
-		);`
+			message TEXT,
+			media TEXT,
+			conversation INTEGER NOT NULL,
+			user INTEGER NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY (conversation) REFERENCES conversations(id),
+			FOREIGN KEY (user) REFERENCES users(id)
+		);
+		CREATE TABLE conversations (
+			id INTEGER NOT NULL PRIMARY KEY,
+			type TEXT NOT NULL,
+			groupName TEXT,
+			groupPhoto TEXT
+		);
+		CREATE TABLE users_conversations (
+			user INTEGER NOT NULL,
+			conversation INTEGER NOT NULL,
+			FOREIGN KEY (user) REFERENCES users(id),
+			FOREIGN KEY (conversation) REFERENCES conversations(id)
+		);
+		`
 		_, err = db.Exec(sqlStmt)
 		if err != nil {
 			return nil, fmt.Errorf("error creating database structure: %w", err)
