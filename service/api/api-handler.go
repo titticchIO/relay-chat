@@ -12,6 +12,7 @@ func (rt *_router) Handler() http.Handler {
 	rt.router.POST("/users", rt.createUser)
 	rt.router.GET("/users", rt.getUsers)
 	rt.router.GET("/me/conversations/:conversationId/messages", rt.getConversation)
+	rt.router.GET("/me/conversations", rt.getMyConversations)
 	rt.router.POST("/me/conversations/:conversationId/messages", rt.sendMessage)
 	// Special routes
 	rt.router.GET("/liveness", rt.liveness)

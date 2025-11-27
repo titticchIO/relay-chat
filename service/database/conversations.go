@@ -32,6 +32,15 @@ type Conversation struct {
 	Participants []UserInfo
 }
 
+type ConversationPreview struct {
+	Id                int
+	LastMessage       string
+	LastSender        string
+	ConversationPhoto string
+	Name              string
+	Timestamp         time.Time
+}
+
 func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 	var c Conversation
 	var groupName, groupPhoto sql.NullString
@@ -107,4 +116,75 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 
 	c.Participants = participants
 	return c, nil
+}
+
+func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, error) {
+	// query := `SELECT c.id, m.id, m.message, m.media, m.timestamp,
+	// um.id, um.username, um.photoProfile, c.type, c.groupName, c.groupPhoto
+	// FROM conversations c, users_conversations uc, messages m, users um
+	// WHERE uc.conversation = c.id AND uc.user = ? AND m.conversation = c.id AND m.user = um.id
+	// ORDER BY m.timestamp DESC
+	// LIMIT 1`
+	query := `SELECT c.id, c.type, c.groupName, c.groupPhoto
+	FROM conversations c, users_conversations uc
+	WHERE uc.conversation = c.id AND uc.user = ?`
+	rows, err := db.c.Query(query, authId)
+	if err != nil {
+		return nil, err
+	}
+	var cp []ConversationPreview
+	for rows.Next() {
+		var p ConversationPreview
+		var t string
+		var groupName, groupPhoto sql.NullString
+		err := rows.Scan(&p.Id, &t, &groupName, &groupPhoto)
+		if err != nil {
+			return nil, err
+		}
+
+		// 2. Logica per assegnare Nome e Foto
+		if t == "group" {
+			// Se è un gruppo, usa i dati letti (se validi)
+			p.Name = groupName.String
+			p.ConversationPhoto = groupPhoto.String
+		} else if t == "private" {
+			queryU := `SELECT u.username, u.photoProfile
+			FROM users u, users_conversations uc
+			WHERE u.id = uc.user AND uc.conversation = ? AND uc.user != ?`
+			err = db.c.QueryRow(queryU, p.Id, authId).Scan(&p.Name, &p.ConversationPhoto)
+		}
+		if err != nil {
+			return nil, err
+		}
+		var mediaString, lastMess sql.NullString
+		queryM := `SELECT m.message, m.media, m.created_at, u.username
+		FROM messages m, users u
+		WHERE m.conversation = ? AND m.user = u.id
+		ORDER BY created_at DESC
+		LIMIT 1`
+		err = db.c.QueryRow(queryM, p.Id).Scan(&lastMess, &mediaString, &p.Timestamp, &p.LastSender)
+		if err != nil {
+			// Gestisci il caso in cui non ci sono messaggi (es. chat vuota)
+			p.LastMessage = ""
+			// return nil, err // O continua senza errore
+		} else {
+			// Logica di concatenazione
+			if mediaString.Valid && mediaString.String != "[]" && mediaString.String != "" {
+				prefix := "📷 " // Emoji macchina fotografica
+
+				if lastMess.Valid && lastMess.String != "" {
+					// CONCATENAZIONE QUI:
+					p.LastMessage = prefix + lastMess.String
+				} else {
+					p.LastMessage = "📷 Foto"
+				}
+			} else {
+				p.LastMessage = lastMess.String
+			}
+		}
+
+		cp = append(cp, p)
+	}
+	return cp, nil
+
 }

@@ -15,7 +15,7 @@ tags:
   - name: Messages
     description: Sending and managing messages
 security:
-  - LegacyAuth: []
+  - BearerAuth: []
 
 
 paths:
@@ -107,7 +107,7 @@ paths:
           $ref: "#/components/responses/InternalServerError"
 
   /me/conversations:     
-    get:
+    get: #FATTA NEL BACKEND
       tags: [Conversations]
       operationId: getMyConversations
       summary: return all the conversations
@@ -168,7 +168,7 @@ paths:
   /me/conversations/{conversationId}/messages:    
     parameters:
       - $ref: "#/components/parameters/ConversationId"
-    get:
+    get: #fatto nel back-end
       tags: [Messages]
       operationId: getConversation
       summary: Return all the messages from the single conversation   
@@ -190,7 +190,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         '500':
           $ref: "#/components/responses/InternalServerError"
-    post:
+    post:   #fatto nel back-end
       tags: [Messages]
       operationId: sendMessage
       summary: Send a message
@@ -755,39 +755,30 @@ paths:
       post:
         tags: ["Session management"]
         operationId: doLogin
-        security: []
+        security: [] # Corretto: il login deve essere pubblico!
         summary: Log-in into system
         description: |-
-          Perform a log-in action using username and password credentials.
+          Perform a log-in action using username.
           Returns a token which can be used in authenticated requests.
         requestBody:
+          required: true
           content:
-            application/x-www-form-urlencoded:
+            application/json: # <--- CAMBIATO IN JSON
               schema:
                 type: object
                 description: Login credentials
                 properties:
-                  userid:
+                  username: # <--- CAMBIATO DA userid A username
                     type: string
-                    pattern: '^[a-zA-Z0-9]+$'
+                    pattern: '^[a-zA-Z0-9_-]+$'
                     minLength: 3
-                    maxLength: 255
-                    description: User's login identifier (username)
-                  password:
-                    type: string
-                    pattern: '^.*?$'
-                    minLength: 8
-                    maxLength: 255
-                    description: User's password
+                    maxLength: 50
+                    description: User's username
+                  # password:  <--- Se non hai password nel DB, toglila o rendila opzionale
+                required: [username]
         responses:
           "200":
             description: Login successful
-            headers:
-              X-Access-Token:
-                description: Access token for authenticated requests
-                schema: 
-                  type: string
-                  description: Access token for authenticated requests
             content:
               application/json:
                 schema:
@@ -798,20 +789,8 @@ paths:
                       properties:
                         token:
                           type: string
-                          description: Authentication token  
+                          description: Bearer token for authenticated requests
           "400": { $ref: "#/components/responses/BadRequest" }
-          "403":
-            description: Login failed
-            headers:
-              X-Message:
-                description: Error message
-                schema: 
-                  type: string 
-                  description: Error message
-            content:
-              application/json:
-                schema:
-                  $ref: "#/components/schemas/Error"
           "500": { $ref: "#/components/responses/InternalServerError" }
 
 components:
@@ -1012,7 +991,17 @@ components:
           type: integer
           description: id of the conversation
         lastMessage:
-          $ref: "#/components/schemas/Message"
+          type: string
+          minLength: 1
+          maxLength: 5000
+          pattern: '^.*$'
+          description: test of the last message
+        lastSender:
+          type: string
+          description: username of the user
+          minLength: 3
+          maxLength: 50
+          pattern: '^[a-zA-Z0-9_-]+$'
         conversationPhoto:
           $ref: "#/components/schemas/ImageUri"
         name:
@@ -1021,6 +1010,13 @@ components:
           maxLength: 100
           pattern: '^[a-zA-Z0-9 _-]+$'
           description: name of the conversation
+        timestamp:
+          type: string
+          format: date-time
+          minLength: 20
+          maxLength: 24
+          description: Data e ora di invio del messaggio
+          example: "2025-11-13T14:30:00Z"
       required: [id, conversationPhoto, name]
 
     Emoticon:
@@ -1255,13 +1251,13 @@ components:
       allowEmptyValue: false
 
   securitySchemes:
-    LegacyAuth:
-      type: apiKey
-      in: header
-      name: X-App-Token
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: UUID # O JWT, o Opaque (opzionale, solo descrittivo)
       description: |-
-        App session token value. This value is sent by the server in the login
-        and session refresh APIs.
+        Standard Authorization header using the Bearer scheme.
+        Example: "Authorization: Bearer {token}"
 
   responses:
     BadRequest:

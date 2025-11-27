@@ -24,10 +24,28 @@ type groupConversation struct {
 	GroupPhoto string
 }
 
+func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+	}
+	c, err := rt.db.GetMyConversations(id)
+	if err != nil {
+		// Gestione errore Database
+		http.Error(w, "Error fetching conversations: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(c)
+
+}
+
 func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	// var typeC ConversationType
 	idString := ps.ByName("conversationId")
 	id, _ := strconv.Atoi(idString)
+	// forse da fare il controllo se l'id della conversation e'
+	// collegato a quello dello user autenticato
 	var c database.Conversation
 	c, err := rt.db.GetConversation(id)
 	if err != nil {

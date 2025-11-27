@@ -13,6 +13,7 @@ type AppDatabase interface {
 	GetUsersByUsername(username string) ([]User, error)
 	GetConversation(id int) (Conversation, error)
 	SendMessage(cid int, mess string, media []string) (Message, error)
+	GetMyConversations(authId int) ([]ConversationPreview, error)
 	Ping() error
 }
 
@@ -55,7 +56,7 @@ func New(db *sql.DB) (AppDatabase, error) {
 			groupPhoto TEXT
 		);
 		CREATE TABLE users_conversations (
-			user INTEGER NOT NULL,
+			user INTEGER NOT NULL PRIMARY KEY,
 			conversation INTEGER NOT NULL,
 			FOREIGN KEY (user) REFERENCES users(id),
 			FOREIGN KEY (conversation) REFERENCES conversations(id)
