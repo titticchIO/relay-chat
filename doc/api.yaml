@@ -20,7 +20,7 @@ security:
 
 paths:
   /me/username:  
-    put:
+    put: 
       tags: [Users]
       operationId: setMyUserName
       summary: Set the username of the logged user
