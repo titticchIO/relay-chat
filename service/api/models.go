@@ -23,3 +23,4 @@ type NewConversation struct {
 
 type privateConversation = database.PrivateConversation
 type groupConversation = database.GroupConversation
+type User = database.User

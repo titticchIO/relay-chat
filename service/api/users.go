@@ -51,3 +51,31 @@ func (rt *_router) getUsers(w http.ResponseWriter, r *http.Request, ps httproute
 	json.NewEncoder(w).Encode(users)
 
 }
+
+func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+	var input struct {
+		Username string `json:"username"`
+	}
+	err = json.NewDecoder(r.Body).Decode(&input)
+	if err != nil {
+		http.Error(w, "Invalid JSON body", http.StatusBadRequest)
+		return
+	}
+	if err = validateUsername(input.Username); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var u User
+	u, err = rt.db.SetMyUserName(id, input.Username)
+	if err != nil {
+		http.Error(w, "Error changing username: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(u)
+}

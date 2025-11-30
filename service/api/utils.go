@@ -111,3 +111,15 @@ func (nc *NewConversation) Validate() error {
 
 	return nil
 }
+
+var reUsername = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+func validateUsername(username string) error {
+	if len(username) < 3 || len(username) > 50 {
+		return errors.New("username must be between 3 and 50 characters")
+	}
+	if !reUsername.MatchString(username) {
+		return errors.New("username can only contain alphanumeric characters, underscores and hyphens")
+	}
+	return nil
+}

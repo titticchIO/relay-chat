@@ -58,3 +58,21 @@ func (db *appdbimpl) GetUsersByUsername(username string) ([]User, error) {
 
 	return users, nil
 }
+
+func (db *appdbimpl) SetMyUserName(authId int, newUsername string) (User, error) {
+	query := `UPDATE users
+	SET username = ?
+	WHERE id = ?`
+	_, err := db.c.Exec(query, newUsername, authId)
+	if err != nil {
+		return User{}, err
+	}
+	var u User
+	queryU := `SELECT id, username, photoProfile
+	FROM users WHERE id = ?`
+	err = db.c.QueryRow(queryU, authId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
+	if err != nil {
+		return User{}, err
+	}
+	return u, nil
+}
