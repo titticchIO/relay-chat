@@ -63,7 +63,7 @@ paths:
           $ref: "#/components/responses/InternalServerError"
 
   /me/profile_photo:    
-    put:
+    put:            #FATTO NEL BACK-END
       tags: [Users]
       operationId: setMyPhoto
       summary: Changes the profile photo

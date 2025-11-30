@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 
 	"github.com/julienschmidt/httprouter"
 )
@@ -63,4 +64,22 @@ func (rt *_router) newConversation(w http.ResponseWriter, r *http.Request, ps ht
 		json.NewEncoder(w).Encode(newGroup)
 	}
 
+}
+
+func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+	cidString := ps.ByName("conversationId")
+	cid, _ := strconv.Atoi(cidString)
+	var gc groupConversation
+	gc, err = rt.db.LeaveGroup(id, cid)
+	if err != nil {
+		http.Error(w, "Error leaving group: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(gc)
 }

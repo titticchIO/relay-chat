@@ -18,6 +18,7 @@ type AppDatabase interface {
 	NewGroupConversation(authId int, userIds []int, groupName string, groupPhoto string) (GroupConversation, error)
 	SetMyUserName(authId int, newUsername string) (User, error)
 	SetMyPhoto(authId int, photo string) (User, error)
+	LeaveGroup(authId int, cid int) (GroupConversation, error)
 	Ping() error
 }
 

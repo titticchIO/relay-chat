@@ -169,3 +169,75 @@ func (db *appdbimpl) NewGroupConversation(authId int, userIds []int, groupName s
 	gc.Participants = ul
 	return gc, nil
 }
+
+func (db *appdbimpl) LeaveGroup(authId int, cid int) (GroupConversation, error) {
+	var typeC string
+	var groupName, groupPhoto sql.NullString
+	query := `SELECT type, groupName, groupPhoto
+	FROM conversations WHERE id = ?`
+	err := db.c.QueryRow(query, cid).Scan(&typeC, &groupName, &groupPhoto)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	if typeC != `group` {
+		return GroupConversation{}, errors.New("cannot leave a private conversation")
+	}
+
+	var exists int
+	memberQuery := `SELECT COUNT(*) FROM users_conversations 
+                    WHERE user = ? AND conversation = ?`
+	err = db.c.QueryRow(memberQuery, authId, cid).Scan(&exists)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	if exists == 0 {
+		return GroupConversation{}, errors.New("user is not a member of this group")
+	}
+
+	query = `DELETE FROM users_conversations
+	WHERE user = ? AND conversation = ?`
+	_, err = db.c.Exec(query, authId, cid)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	var participants []User
+	participantsQuery := `
+        SELECT u.id, u.username, u.photoProfile
+        FROM users u
+        JOIN users_conversations uc ON uc.user = u.id
+        WHERE uc.conversation = ?`
+
+	rows, err := db.c.Query(participantsQuery, cid)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.Id, &u.Username, &u.PhotoProfile); err != nil {
+			return GroupConversation{}, err
+		}
+		participants = append(participants, u)
+	}
+
+	// 5. (Opzionale) Se il gruppo è vuoto, eliminalo
+	if len(participants) == 0 {
+		_, err = db.c.Exec(`DELETE FROM conversations WHERE id = ?`, cid)
+		if err != nil {
+			return GroupConversation{}, err
+		}
+	}
+
+	// 6. Costruisci e restituisci GroupConversation
+	gc := GroupConversation{
+		Id:           cid,
+		TypeC:        "group",
+		GroupName:    groupName.String,
+		GroupPhoto:   groupPhoto.String,
+		Participants: participants,
+	}
+
+	return gc, nil
+
+}
