@@ -14,6 +14,7 @@ func (rt *_router) Handler() http.Handler {
 	rt.router.GET("/me/conversations/:conversationId/messages", rt.getConversation)
 	rt.router.GET("/me/conversations", rt.getMyConversations)
 	rt.router.POST("/me/conversations/:conversationId/messages", rt.sendMessage)
+	rt.router.POST("/me/conversations", rt.newConversation)
 	// Special routes
 	rt.router.GET("/liveness", rt.liveness)
 

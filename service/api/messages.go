@@ -9,22 +9,72 @@ import (
 	"github.com/julienschmidt/httprouter"
 )
 
-type messSent struct {
-	Message string   `json:"message"`
-	Media   []string `json:"media"`
+func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	authId, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+	idString := ps.ByName("conversationId")
+	id, _ := strconv.Atoi(idString)
+	var c database.Conversation
+	c, err = rt.db.GetConversation(id)
+	if err != nil {
+		http.Error(w, "Error fetching conversation: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	isParticipant := false
+	for _, p := range c.Participants {
+		if p.Id == authId {
+			isParticipant = true
+		}
+	}
+	if !isParticipant {
+		http.Error(w, "Forbidden - You are not a participant of this conversation", http.StatusForbidden)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	switch c.Type {
+	case "private":
+		var pc privateConversation
+		pc.Id = c.Id
+		pc.Messages = c.Messages
+		pc.TypeC = c.Type
+		pc.Participants = c.Participants
+		json.NewEncoder(w).Encode(pc)
+	case "group":
+		var gc groupConversation
+		gc.Id = c.Id
+		gc.Messages = c.Messages
+		gc.TypeC = c.Type
+		gc.GroupName = c.GroupName
+		gc.GroupPhoto = c.GroupPhoto
+		gc.Participants = c.Participants
+		json.NewEncoder(w).Encode(gc)
+	}
 }
 
 func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
 	cidString := ps.ByName("conversationId")
 	cid, _ := strconv.Atoi(cidString)
 	var mess messSent
-	err := json.NewDecoder(r.Body).Decode(&mess)
+	err = json.NewDecoder(r.Body).Decode(&mess)
 	if err != nil {
 		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	if err = mess.Validate(); err != nil {
+		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+		return
+	}
 	var m database.Message
-	m, err = rt.db.SendMessage(cid, mess.Message, mess.Media)
+	m, err = rt.db.SendMessage(cid, mess.Message, mess.Media, id)
 	if err != nil {
 		http.Error(w, "Error sending message: "+err.Error(), http.StatusInternalServerError)
 		return

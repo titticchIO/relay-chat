@@ -8,17 +8,6 @@ import (
 	"github.com/julienschmidt/httprouter"
 )
 
-type UserInput struct {
-	Username     string `json:"username"`
-	PhotoProfile string `json:"photoProfile"`
-}
-
-type UserResponse struct {
-	ID           int    `json:"id"`
-	Username     string `json:"username"`
-	PhotoProfile string `json:"photoProfile"`
-}
-
 func (rt *_router) createUser(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	var input UserInput
 	err := json.NewDecoder(r.Body).Decode(&input)
@@ -34,7 +23,7 @@ func (rt *_router) createUser(w http.ResponseWriter, r *http.Request, ps httprou
 	}
 
 	user := UserResponse{
-		ID:           id,
+		Id:           id,
 		Username:     input.Username,
 		PhotoProfile: input.PhotoProfile,
 	}

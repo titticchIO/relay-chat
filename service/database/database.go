@@ -12,8 +12,10 @@ type AppDatabase interface {
 	GetUsers() ([]User, error)
 	GetUsersByUsername(username string) ([]User, error)
 	GetConversation(id int) (Conversation, error)
-	SendMessage(cid int, mess string, media []string) (Message, error)
+	SendMessage(cid int, mess string, media []string, authId int) (Message, error)
 	GetMyConversations(authId int) ([]ConversationPreview, error)
+	NewPrivateConversation(authId int, otherId int) (PrivateConversation, error)
+	NewGroupConversation(authId int, userIds []int, groupName string, groupPhoto string) (GroupConversation, error)
 	Ping() error
 }
 
@@ -35,12 +37,12 @@ func New(db *sql.DB) (AppDatabase, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		sqlStmt := `
 		CREATE TABLE users (
-			id INTEGER NOT NULL PRIMARY KEY, 
+			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, 
 			username TEXT NOT NULL UNIQUE,
 			photoProfile TEXT
 		);
 		CREATE TABLE messages (
-			id INTEGER NOT NULL PRIMARY KEY,
+			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
 			message TEXT,
 			media TEXT,
 			conversation INTEGER NOT NULL,
@@ -50,13 +52,13 @@ func New(db *sql.DB) (AppDatabase, error) {
 			FOREIGN KEY (user) REFERENCES users(id)
 		);
 		CREATE TABLE conversations (
-			id INTEGER NOT NULL PRIMARY KEY,
+			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
 			type TEXT NOT NULL,
 			groupName TEXT,
 			groupPhoto TEXT
 		);
 		CREATE TABLE users_conversations (
-			user INTEGER NOT NULL PRIMARY KEY,
+			user INTEGER NOT NULL,
 			conversation INTEGER NOT NULL,
 			FOREIGN KEY (user) REFERENCES users(id),
 			FOREIGN KEY (conversation) REFERENCES conversations(id)

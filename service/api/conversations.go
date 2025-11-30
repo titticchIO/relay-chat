@@ -3,31 +3,15 @@ package api
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 
-	"github.com/titticchIO/relay-chat/service/database"
 	"github.com/julienschmidt/httprouter"
 )
-
-type privateConversation struct {
-	Id           int
-	Messages     []database.Message
-	TypeC        string
-	Participants []database.UserInfo
-}
-
-type groupConversation struct {
-	Id         int
-	Messages   []database.Message
-	TypeC      string
-	GroupName  string
-	GroupPhoto string
-}
 
 func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
 	}
 	c, err := rt.db.GetMyConversations(id)
 	if err != nil {
@@ -40,34 +24,43 @@ func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps
 
 }
 
-func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
-	// var typeC ConversationType
-	idString := ps.ByName("conversationId")
-	id, _ := strconv.Atoi(idString)
-	// forse da fare il controllo se l'id della conversation e'
-	// collegato a quello dello user autenticato
-	var c database.Conversation
-	c, err := rt.db.GetConversation(id)
+func (rt *_router) newConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
 	if err != nil {
-		http.Error(w, "Error fetching conversation: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	switch c.Type {
-	case "private":
-		var pc privateConversation
-		pc.Id = c.Id
-		pc.Messages = c.Messages
-		pc.TypeC = c.Type
-		pc.Participants = c.Participants
-		json.NewEncoder(w).Encode(pc)
-	case "group":
-		var gc groupConversation
-		gc.Id = c.Id
-		gc.Messages = c.Messages
-		gc.TypeC = c.Type
-		gc.GroupName = c.GroupName
-		gc.GroupPhoto = c.GroupPhoto
-		json.NewEncoder(w).Encode(gc)
+	var newConv NewConversation
+	err = json.NewDecoder(r.Body).Decode(&newConv)
+	if err != nil {
+		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+		return
 	}
+	if err = newConv.Validate(); err != nil {
+		http.Error(w, "Invalid payload: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	switch newConv.Type {
+	case "private":
+		var newPriv privateConversation
+		newPriv, err = rt.db.NewPrivateConversation(id, newConv.UserIds[0])
+		if err != nil {
+			http.Error(w, "Error creating private conversation: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(newPriv)
+	case "group":
+		var newGroup groupConversation
+		newGroup, err = rt.db.NewGroupConversation(id, newConv.UserIds, newConv.GroupName, newConv.GroupPhoto)
+		if err != nil {
+			http.Error(w, "Error creating group conversation: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(newGroup)
+	}
+
 }

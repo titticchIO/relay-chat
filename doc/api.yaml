@@ -134,7 +134,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
-    post:
+    post:    
       tags: [Conversations]
       operationId: newConversation
       summary: Create a new conversation
@@ -954,13 +954,13 @@ components:
               description: Name of the group
             groupPhoto:
               $ref: "#/components/schemas/ImageUri"
-            # members:
-            #   type: array
-            #   minItems: 2
-            #   maxItems: 256
-            #   items: 
-            #     $ref: "#/components/schemas/UserInfo"
-            #   description: Members of the group
+            members:
+              type: array
+              minItems: 2
+              maxItems: 256
+              items: 
+                $ref: "#/components/schemas/UserInfo"
+              description: Members of the group
             # admins:
             #   type: array
             #   minItems: 1
@@ -1127,8 +1127,8 @@ components:
               items:
                 type: integer
                 description: id of the user
-              minItems: 2
-              maxItems: 100
+              minItems: 1
+              maxItems: 1
               description: list of user ids to be added
         - properties:
             type:
@@ -1139,7 +1139,7 @@ components:
               items:
                 type: integer
                 description: id of the user
-              minItems: 2
+              minItems: 1
               maxItems: 100
               description: list of user ids to be added
             groupName:

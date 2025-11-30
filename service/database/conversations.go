@@ -2,129 +2,10 @@ package database
 
 import (
 	"database/sql"
-	"encoding/json"
-	"time"
+	"errors"
 )
 
-type Message struct {
-	Id        int
-	Message   string
-	Media     []string
-	Timestamp time.Time
-	Sender    UserInfo
-}
-
-type UserInfo struct {
-	Id           int
-	Username     string
-	PhotoProfile string
-}
-
-// da fare una struct unica dove mettere tutti i campi poi nell'api conversations
-// verranno create due struct diverse
-
-type Conversation struct {
-	Id           int
-	Messages     []Message
-	Type         string
-	GroupName    string
-	GroupPhoto   string
-	Participants []UserInfo
-}
-
-type ConversationPreview struct {
-	Id                int
-	LastMessage       string
-	LastSender        string
-	ConversationPhoto string
-	Name              string
-	Timestamp         time.Time
-}
-
-func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
-	var c Conversation
-	var groupName, groupPhoto sql.NullString
-
-	queryC := `SELECT id, type, groupName, groupPhoto
-	FROM conversations WHERE id = ?`
-	err := db.c.QueryRow(queryC, id).Scan(&c.Id, &c.Type, &groupName, &groupPhoto)
-	if err != nil {
-		return Conversation{}, err
-	}
-	if groupName.Valid {
-		c.GroupName = groupName.String
-	}
-	if groupPhoto.Valid {
-		c.GroupPhoto = groupPhoto.String
-	}
-	queryM := `SELECT id, message, media, created_at
-	FROM messages WHERE conversation = ?`
-	rows, err := db.c.Query(queryM, id)
-	if err != nil {
-		return Conversation{}, err
-	}
-	var ms []Message
-
-	for rows.Next() { //scorre tutti i messaggi della conversazione
-		var m Message
-		var mediaString sql.NullString
-		err2 := rows.Scan(&m.Id, &m.Message, &mediaString, &m.Timestamp)
-		if err2 != nil {
-			return Conversation{}, err
-		}
-
-		if mediaString.Valid && mediaString.String != "" {
-			errJson := json.Unmarshal([]byte(mediaString.String), &m.Media)
-			if errJson != nil {
-				// Se il JSON è corrotto, possiamo decidere se ignorare o ritornare errore.
-				// Qui inizializziamo a slice vuota per sicurezza
-				m.Media = []string{}
-			}
-		} else {
-			m.Media = []string{} // Inizializza slice vuota se NULL
-		}
-
-		var u UserInfo
-		queryU := `SELECT u.id, u.username, u.photoProfile
-		FROM users u JOIN messages m ON m.id = ?`
-		err3 := db.c.QueryRow(queryU, m.Id).Scan(&u.Id, &u.Username, &u.PhotoProfile)
-		if err3 != nil {
-			return Conversation{}, err
-		}
-		m.Sender = u
-		ms = append(ms, m)
-	}
-	c.Messages = ms
-
-	var participants []UserInfo
-
-	queryPart := `SELECT u.id, u.username, u.photoProfile
-	FROM users u, users_conversations uc, conversations c
-	WHERE uc.user = u.id AND uc.conversation = ?`
-	rowsP, errP := db.c.Query(queryPart, c.Id)
-	if errP != nil {
-		return Conversation{}, err
-	}
-	for rowsP.Next() {
-		var participant UserInfo
-		err2P := rowsP.Scan(&participant.Id, &participant.Username, &participant.PhotoProfile)
-		if err2P != nil {
-			return Conversation{}, err
-		}
-		participants = append(participants, participant)
-	}
-
-	c.Participants = participants
-	return c, nil
-}
-
 func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, error) {
-	// query := `SELECT c.id, m.id, m.message, m.media, m.timestamp,
-	// um.id, um.username, um.photoProfile, c.type, c.groupName, c.groupPhoto
-	// FROM conversations c, users_conversations uc, messages m, users um
-	// WHERE uc.conversation = c.id AND uc.user = ? AND m.conversation = c.id AND m.user = um.id
-	// ORDER BY m.timestamp DESC
-	// LIMIT 1`
 	query := `SELECT c.id, c.type, c.groupName, c.groupPhoto
 	FROM conversations c, users_conversations uc
 	WHERE uc.conversation = c.id AND uc.user = ?`
@@ -187,4 +68,104 @@ func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, erro
 	}
 	return cp, nil
 
+}
+
+func (db *appdbimpl) NewPrivateConversation(authId int, otherId int) (PrivateConversation, error) {
+	if authId == otherId {
+		return PrivateConversation{}, errors.New("cannot create conversation with yourself")
+	}
+
+	// Controlla se esiste già una conversazione privata tra questi due utenti
+	var existingId int
+	checkQuery := `
+        SELECT c.id 
+        FROM conversations c
+        JOIN users_conversations uc1 ON uc1.conversation = c.id AND uc1.user = ?
+        JOIN users_conversations uc2 ON uc2.conversation = c.id AND uc2.user = ?
+        WHERE c.type = 'private'
+        LIMIT 1`
+	err := db.c.QueryRow(checkQuery, authId, otherId).Scan(&existingId)
+	if err == nil && existingId > 0 {
+		return PrivateConversation{}, errors.New("conversation already exists")
+	}
+	if err != nil && err != sql.ErrNoRows {
+		return PrivateConversation{}, err
+	}
+	queryC := `INSERT INTO conversations(type)
+	VALUES ("private")`
+	res, err := db.c.Exec(queryC)
+	if err != nil {
+		return PrivateConversation{}, err
+	}
+	cid, err := res.LastInsertId()
+	if err != nil {
+		return PrivateConversation{}, err
+	}
+	queryauthUC := `INSERT INTO users_conversations(user, conversation)
+	VALUES (?, ?)`
+	_, err = db.c.Exec(queryauthUC, authId, cid)
+	if err != nil {
+		return PrivateConversation{}, err
+	}
+	_, err = db.c.Exec(queryauthUC, otherId, cid)
+	if err != nil {
+		return PrivateConversation{}, err
+	}
+	var user1, user2 User
+	queryU := `SELECT id, username, photoProfile
+	FROM users WHERE id = ?`
+	err = db.c.QueryRow(queryU, authId).Scan(&user1.Id, &user1.Username, &user1.PhotoProfile)
+	if err != nil {
+		return PrivateConversation{}, err
+	}
+	err = db.c.QueryRow(queryU, otherId).Scan(&user2.Id, &user2.Username, &user2.PhotoProfile)
+	if err != nil {
+		return PrivateConversation{}, err
+	}
+	var newConv PrivateConversation
+	newConv.Id = int(cid)
+	newConv.TypeC = "private"
+	newConv.Participants = []User{user1, user2}
+	return newConv, nil
+}
+
+func (db *appdbimpl) NewGroupConversation(authId int, userIds []int, groupName string, groupPhoto string) (GroupConversation, error) {
+	queryC := `INSERT INTO conversations(type, groupName, groupPhoto)
+	VALUES("group", ?, ?)`
+	res, err := db.c.Exec(queryC, groupName, groupPhoto)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	cid, err := res.LastInsertId()
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	queryUC := `INSERT INTO users_conversations(user, conversation)
+	VALUES (?, ?)`
+	_, err = db.c.Exec(queryUC, authId, cid)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	var ul []User
+	for _, userId := range userIds {
+		_, err := db.c.Exec(queryUC, userId, cid)
+		if err != nil {
+			return GroupConversation{}, err
+		}
+		var u User
+		queryU := `SELECT id, username, photoProfile
+		FROM users WHERE id = ?`
+		err = db.c.QueryRow(queryU, userId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
+		if err != nil {
+			return GroupConversation{}, err
+		}
+		ul = append(ul, u)
+	}
+	var gc GroupConversation
+	gc.Id = int(cid)
+	gc.TypeC = "group"
+	gc.GroupName = groupName
+	gc.GroupPhoto = groupPhoto
+	gc.Participants = ul
+	return gc, nil
 }

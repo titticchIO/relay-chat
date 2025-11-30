@@ -1,11 +1,5 @@
 package database
 
-type User struct {
-	ID           int    `json:"id"`
-	Username     string `json:"username"`
-	PhotoProfile string `json:"photoProfile"`
-}
-
 func (db *appdbimpl) CreateUser(username string, photoProfile string) (int, error) {
 	res, err := db.c.Exec("INSERT INTO users (username, photoProfile) VALUES (?, ?)", username, photoProfile)
 	if err != nil {
@@ -29,7 +23,7 @@ func (db *appdbimpl) GetUsers() ([]User, error) {
 	var users []User
 	for rows.Next() {
 		var u User
-		err := rows.Scan(&u.ID, &u.Username, &u.PhotoProfile)
+		err := rows.Scan(&u.Id, &u.Username, &u.PhotoProfile)
 		if err != nil {
 			return nil, err
 		}
@@ -52,7 +46,7 @@ func (db *appdbimpl) GetUsersByUsername(username string) ([]User, error) {
 	var users []User
 	for rows.Next() {
 		var u User
-		err := rows.Scan(&u.ID, &u.Username, &u.PhotoProfile)
+		err := rows.Scan(&u.Id, &u.Username, &u.PhotoProfile)
 		if err != nil {
 			return nil, err
 		}
