@@ -613,7 +613,7 @@ paths:
   /me/conversations/{conversationId}/members/me: 
     parameters:
       - $ref: "#/components/parameters/ConversationId"
-    delete:
+    delete:   #FATTO NEL BACK-END
       tags: [Conversations]
       operationId: leaveGroup
       summary: Leave the group

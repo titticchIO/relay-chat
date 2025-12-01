@@ -223,3 +223,22 @@ func validateImageMagicBytes(data []byte) error {
 
 	return errors.New("unsupported image format (must be JPEG, PNG, GIF, or WebP)")
 }
+
+func validateGroupName(name string) error {
+	if name == "" {
+		return errors.New("group name cannot be empty")
+	}
+
+	// Rimuovi spazi bianchi all'inizio e alla fine
+	name = strings.TrimSpace(name)
+
+	if len(name) < 1 || len(name) > 100 {
+		return errors.New("group name must be between 1 and 100 characters")
+	}
+
+	if !reGroupName.MatchString(name) {
+		return errors.New("group name can only contain alphanumeric characters, spaces, underscores and hyphens")
+	}
+
+	return nil
+}

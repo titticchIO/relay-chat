@@ -18,6 +18,7 @@ func (rt *_router) Handler() http.Handler {
 	rt.router.PUT("/me/username", rt.setMyUserName)
 	rt.router.PUT("/me/profile_photo", rt.setMyPhoto)
 	rt.router.DELETE("/me/conversations/:conversationId/leave", rt.leaveGroup)
+	rt.router.PUT("/me/conversations/:conversationId/group_name", rt.setGroupName)
 	// Special routes
 	rt.router.GET("/liveness", rt.liveness)
 

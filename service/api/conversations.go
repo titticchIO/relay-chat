@@ -83,3 +83,34 @@ func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprou
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(gc)
 }
+
+func (rt *_router) setGroupName(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+	cidString := ps.ByName("conversationId")
+	cid, _ := strconv.Atoi(cidString)
+	var input struct {
+		Name string `json:"groupName"`
+	}
+	err = json.NewDecoder(r.Body).Decode(&input)
+	if err != nil {
+		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	err = validateGroupName(input.Name)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var gc groupConversation
+	gc, err = rt.db.SetGroupName(id, cid, input.Name)
+	if err != nil {
+		http.Error(w, "Error changing name of the group: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(gc)
+}

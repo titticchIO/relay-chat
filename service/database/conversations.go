@@ -241,3 +241,66 @@ func (db *appdbimpl) LeaveGroup(authId int, cid int) (GroupConversation, error) 
 	return gc, nil
 
 }
+
+func (db *appdbimpl) SetGroupName(authId int, cid int, newName string) (GroupConversation, error) {
+	var exists int
+	memberQuery := `SELECT COUNT(*) FROM users_conversations 
+                    WHERE user = ? AND conversation = ?`
+	err := db.c.QueryRow(memberQuery, authId, cid).Scan(&exists)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	if exists == 0 {
+		return GroupConversation{}, errors.New("user is not a member of this group")
+	}
+	query := `SELECT COUNT(*) FROM conversations
+	WHERE id = ? and type = "group"`
+	err = db.c.QueryRow(query, cid).Scan(&exists)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	if exists == 0 {
+		return GroupConversation{}, errors.New("this is not a group")
+	}
+	query = `UPDATE conversations
+	SET groupName = ?
+	WHERE id = ?`
+	_, err = db.c.Exec(query, newName, cid)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	var participants []User
+	participantsQuery := `
+        SELECT u.id, u.username, u.photoProfile
+        FROM users u
+        JOIN users_conversations uc ON uc.user = u.id
+        WHERE uc.conversation = ?`
+
+	rows, err := db.c.Query(participantsQuery, cid)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.Id, &u.Username, &u.PhotoProfile); err != nil {
+			return GroupConversation{}, err
+		}
+		participants = append(participants, u)
+	}
+	var gphoto sql.NullString
+	query = `SELECT groupPhoto FROM conversations WHERE id = ?`
+	err = db.c.QueryRow(query, cid).Scan(&gphoto)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	gc := GroupConversation{
+		Id:           cid,
+		TypeC:        "group",
+		GroupName:    newName,
+		GroupPhoto:   gphoto.String,
+		Participants: participants,
+	}
+	return gc, nil
+}
