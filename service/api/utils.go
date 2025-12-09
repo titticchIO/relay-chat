@@ -271,8 +271,6 @@ func validateUserIds(userIds []int) error {
 	return nil
 }
 
-// ...existing code...
-
 var emojiRegex = regexp.MustCompile(`^(\p{So}|\p{Sk}|\x{200D}|\x{FE0F})+$`)
 
 func validateEmoji(emoji string) error {
@@ -287,16 +285,30 @@ func validateEmoji(emoji string) error {
 		return errors.New("emoji must be between 1 and 10 characters")
 	}
 
-	// Verifica che sia effettivamente un'emoji
-	// Gli emoji sono caratteri Unicode nei range:
-	// - \p{So} = Symbol, Other (emoji base)
-	// - \p{Sk} = Symbol, Modifier (skin tone modifiers)
-	// - \u200D = Zero Width Joiner (per emoji composite)
-	// - \uFE0F = Variation Selector (per emoji style)
-
 	if !emojiRegex.MatchString(emoji) {
 		return errors.New("invalid emoji: only emoji characters are allowed")
 	}
 
+	return nil
+}
+
+func validateConversationIDs(ids []int) error {
+	if len(ids) == 0 {
+		return errors.New("conversationIds must not be empty")
+	}
+	if len(ids) > 20 {
+		return errors.New("too many conversationIds (max 20)")
+	}
+
+	seen := make(map[int]struct{}, len(ids))
+	for i, id := range ids {
+		if id <= 0 {
+			return errors.New("conversationIds must be positive integers (index " + strconv.Itoa(i) + ")")
+		}
+		if _, dup := seen[id]; dup {
+			return errors.New("duplicate conversationId " + strconv.Itoa(id))
+		}
+		seen[id] = struct{}{}
+	}
 	return nil
 }

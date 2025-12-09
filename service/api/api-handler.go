@@ -21,6 +21,8 @@ func (rt *_router) Handler() http.Handler {
 	rt.router.PUT("/me/conversations/:conversationId/group_name", rt.setGroupName)
 	rt.router.PUT("/me/conversations/:conversationId/members", rt.addToGroup)
 	rt.router.POST("/me/messages/:messageId/comment", rt.commentMessage)
+	rt.router.DELETE("/me/messages/:messageId", rt.deleteMessage)
+	rt.router.POST("/me/messages/:messageId/forward", rt.forwardMessage)
 	// Special routes
 	rt.router.GET("/liveness", rt.liveness)
 

@@ -25,3 +25,4 @@ type privateConversation = database.PrivateConversation
 type groupConversation = database.GroupConversation
 type User = database.User
 type Comment = database.Comment
+type ForwardedMessage = database.ForwardedMessage

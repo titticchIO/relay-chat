@@ -22,6 +22,8 @@ type AppDatabase interface {
 	SetGroupName(authId int, cid int, newName string) (GroupConversation, error)
 	AddToGroup(authId int, cid int, userIds []int) (GroupConversation, error)
 	CommentMessage(authId int, mId int, emoji string) (Comment, error)
+	DeleteMessage(authId int, mId int) error
+	ForwardMessage(authId int, mId int, cIds []int) (ForwardedMessage, error)
 	Ping() error
 }
 
@@ -47,16 +49,6 @@ func New(db *sql.DB) (AppDatabase, error) {
 			username TEXT NOT NULL UNIQUE,
 			photoProfile TEXT
 		);
-		CREATE TABLE messages (
-			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			message TEXT,
-			media TEXT,
-			conversation INTEGER NOT NULL,
-			user INTEGER NOT NULL,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (conversation) REFERENCES conversations(id),
-			FOREIGN KEY (user) REFERENCES users(id)
-		);
 		CREATE TABLE conversations (
 			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
 			type TEXT NOT NULL,
@@ -66,17 +58,29 @@ func New(db *sql.DB) (AppDatabase, error) {
 		CREATE TABLE users_conversations (
 			user INTEGER NOT NULL,
 			conversation INTEGER NOT NULL,
-			FOREIGN KEY (user) REFERENCES users(id),
-			FOREIGN KEY (conversation) REFERENCES conversations(id)
+			PRIMARY KEY (user, conversation),
+			FOREIGN KEY (user) REFERENCES users(id) ON DELETE CASCADE,
+			FOREIGN KEY (conversation) REFERENCES conversations(id) ON DELETE CASCADE
+		);
+		CREATE TABLE messages (
+			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+			message TEXT,
+			media TEXT,
+			conversation INTEGER NOT NULL,
+			user INTEGER NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY (conversation) REFERENCES conversations(id) ON DELETE CASCADE,
+			FOREIGN KEY (user) REFERENCES users(id) ON DELETE SET NULL,
+			CHECK (message IS NOT NULL OR media IS NOT NULL)
 		);
 		CREATE TABLE comments (
 			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			text TEXT,
+			text TEXT NOT NULL,
 			message INTEGER NOT NULL,
 			user INTEGER NOT NULL,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (message) REFERENCES messages(id),
-			FOREIGN KEY (user) REFERENCES users(id),
+			FOREIGN KEY (message) REFERENCES messages(id) ON DELETE CASCADE,
+			FOREIGN KEY (user) REFERENCES users(id) ON DELETE CASCADE,
 			UNIQUE(message, user)
 		);
 		`

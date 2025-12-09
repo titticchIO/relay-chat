@@ -234,7 +234,7 @@ paths:
     #         application/json:
     #           schema:
     #             $ref: "#/components/schemas/Message"
-    delete:
+    delete:  
       tags: [Messages]
       operationId: deleteMessage
       summary: Delete a message
@@ -264,7 +264,7 @@ paths:
   /me/messages/{messageId}/forward:
     parameters:
       - $ref: "#/components/parameters/MessageId"
-    post:
+    post:  
       tags: [Messages]
       operationId: forwardMessage
       summary: Forward a message

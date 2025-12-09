@@ -113,3 +113,48 @@ func (rt *_router) commentMessage(w http.ResponseWriter, r *http.Request, ps htt
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(comm)
 }
+
+func (rt *_router) deleteMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+	midString := ps.ByName("messageId")
+	mId, _ := strconv.Atoi(midString)
+	err = rt.db.DeleteMessage(id, mId)
+	if err != nil {
+		http.Error(w, "Error deleting message: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+	midString := ps.ByName("messageId")
+	mId, _ := strconv.Atoi(midString)
+	var input struct {
+		ConversationIds []int `json:"conversationIds"`
+	}
+	err = json.NewDecoder(r.Body).Decode(&input)
+	if err != nil {
+		http.Error(w, "Invalid request body: "+err.Error(), http.StatusInternalServerError)
+	}
+	if err := validateConversationIDs(input.ConversationIds); err != nil {
+		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	fm, err := rt.db.ForwardMessage(id, mId, input.ConversationIds)
+	if err != nil {
+		http.Error(w, "Error forwarding message: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(fm)
+}

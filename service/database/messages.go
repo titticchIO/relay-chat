@@ -162,3 +162,73 @@ func (db *appdbimpl) CommentMessage(authId int, mId int, emoji string) (Comment,
 	return comm, nil
 
 }
+
+func (db *appdbimpl) DeleteMessage(authId int, mId int) error {
+	query := `SELECT COUNT(*)
+	FROM messages WHERE user = ? AND id = ?`
+	var exists int
+	err := db.c.QueryRow(query, authId, mId).Scan(&exists)
+	if err != nil {
+		return err
+	}
+	if exists == 0 {
+		return errors.New("the authenticated user is not the sender of the message or the message doesn't exist")
+	}
+
+	query = `DELETE FROM messages WHERE id = ?`
+	_, err = db.c.Exec(query, mId)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (db *appdbimpl) ForwardMessage(authId int, mId int, cIds []int) (ForwardedMessage, error) {
+	query := `SELECT COUNT(*)
+	FROM messages m, conversations c, users_conversations uc
+	WHERE m.conversation = c.id AND m.id = ? AND uc.conversation = c.id AND uc.user = ?`
+	var exists int
+	err := db.c.QueryRow(query, mId, authId).Scan(&exists)
+	if err != nil {
+		return ForwardedMessage{}, err
+	}
+	if exists == 0 {
+		return ForwardedMessage{}, errors.New("the authenticated user is not in the conversation of the message")
+	}
+	query = `SELECT COUNT(*)
+	FROM users_conversations WHERE user = ? AND conversation = ?`
+	for _, cId := range cIds {
+		var exists int
+		err := db.c.QueryRow(query, authId, cId).Scan(&exists)
+		if err != nil {
+			return ForwardedMessage{}, err
+		}
+		if exists == 0 {
+			return ForwardedMessage{}, errors.New("the user is not in one of the selected conversation")
+		}
+	}
+	query = `SELECT message, media
+	FROM messages WHERE id = ?`
+	var message sql.NullString
+	var media []byte
+
+	err = db.c.QueryRow(query, mId).Scan(&message, &media)
+	if err != nil {
+		return ForwardedMessage{}, err
+	}
+
+	queryIns := `INSERT INTO messages(message, media, conversation, user)
+    VALUES (?, ?, ?, ?)`
+
+	for _, cId := range cIds {
+		_, err = db.c.Exec(queryIns, message, media, cId, authId)
+		if err != nil {
+			return ForwardedMessage{}, err
+		}
+	}
+	var mf ForwardedMessage
+	mf.MId = mId
+	mf.CId = cIds
+	return mf, nil
+
+}
