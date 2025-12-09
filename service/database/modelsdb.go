@@ -52,3 +52,10 @@ type GroupConversation struct {
 	GroupPhoto   string
 	Participants []User
 }
+
+type Comment struct {
+	Id       int
+	Emoticon string
+	Message  int
+	User     int
+}

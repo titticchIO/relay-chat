@@ -471,7 +471,7 @@ paths:
   /me/conversations/{conversationId}/members:     
     parameters:
       - $ref: "#/components/parameters/ConversationId"
-    post:
+    post:  
       tags: [Conversations]
       operationId: addToGroup
       summary: add members to the group
@@ -567,7 +567,7 @@ paths:
   /me/conversations/{conversationId}/group_name:   
     parameters:
       - $ref: "#/components/parameters/ConversationId"
-    put:
+    put:  #FATTA NEL BACKEND
       tags: [Conversations]
       operationId: setGroupName
       summary: set the name of the group
@@ -1042,8 +1042,12 @@ components:
           description: Id of the reaction
         emoticon:
           $ref: "#/components/schemas/Emoticon"
+        message:
+          type: integer
+          description: Id of the message
         user:
-          $ref: "#/components/schemas/UserInfo"
+          type: integer
+          description: id of the user who has reacted
       required: [id, emoticon, user]
 
     MembersToBeAdded:

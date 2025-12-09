@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -119,4 +120,45 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 
 	c.Participants = participants
 	return c, nil
+}
+
+func (db *appdbimpl) CommentMessage(authId int, mId int, emoji string) (Comment, error) {
+	query := `SELECT COUNT(*)
+	FROM messages m, conversations c, users_conversations uc
+	WHERE m.conversation = c.id AND m.id = ? AND uc.conversation = c.id AND uc.user = ?`
+	var exists int
+	err := db.c.QueryRow(query, mId, authId).Scan(&exists)
+	if err != nil {
+		return Comment{}, err
+	}
+	if exists == 0 {
+		return Comment{}, errors.New("message not found or user not authorized")
+	}
+	query = `SELECT COUNT(*)
+	FROM comments WHERE message = ? AND user = ?`
+	err = db.c.QueryRow(query, mId, authId).Scan(&exists)
+	if err != nil {
+		return Comment{}, err
+	}
+	if exists != 0 {
+		return Comment{}, errors.New("user has already commented this message")
+	}
+	query = `INSERT INTO comments (text, message, user)
+	VALUES (?, ?, ?)`
+	res, err := db.c.Exec(query, emoji, mId, authId)
+	if err != nil {
+		return Comment{}, err
+	}
+	commId, err := res.LastInsertId()
+	if err != nil {
+		return Comment{}, err
+	}
+
+	var comm Comment
+	comm.Id = int(commId)
+	comm.Emoticon = emoji
+	comm.Message = mId
+	comm.User = authId
+	return comm, nil
+
 }

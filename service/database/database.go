@@ -20,6 +20,8 @@ type AppDatabase interface {
 	SetMyPhoto(authId int, photo string) (User, error)
 	LeaveGroup(authId int, cid int) (GroupConversation, error)
 	SetGroupName(authId int, cid int, newName string) (GroupConversation, error)
+	AddToGroup(authId int, cid int, userIds []int) (GroupConversation, error)
+	CommentMessage(authId int, mId int, emoji string) (Comment, error)
 	Ping() error
 }
 
@@ -66,6 +68,16 @@ func New(db *sql.DB) (AppDatabase, error) {
 			conversation INTEGER NOT NULL,
 			FOREIGN KEY (user) REFERENCES users(id),
 			FOREIGN KEY (conversation) REFERENCES conversations(id)
+		);
+		CREATE TABLE comments (
+			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+			text TEXT,
+			message INTEGER NOT NULL,
+			user INTEGER NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY (message) REFERENCES messages(id),
+			FOREIGN KEY (user) REFERENCES users(id),
+			UNIQUE(message, user)
 		);
 		`
 		_, err = db.Exec(sqlStmt)

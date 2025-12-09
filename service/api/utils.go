@@ -144,7 +144,7 @@ func validatePhoto(photo string) error {
 	// Caso 2: Data URL (base64)
 	if strings.HasPrefix(photo, "data:image/") {
 		if !reDataURL.MatchString(photo) {
-			return errors.New("invalid data URL format, must be: data:image/{jpeg|png|gif|webp};base64,...")
+			return errors.New("invalid data URL format, must be: data:image/{jpeg|png|gif|webp};base64")
 		}
 
 		// Estrai la parte base64
@@ -238,6 +238,64 @@ func validateGroupName(name string) error {
 
 	if !reGroupName.MatchString(name) {
 		return errors.New("group name can only contain alphanumeric characters, spaces, underscores and hyphens")
+	}
+
+	return nil
+}
+
+func validateUserIds(userIds []int) error {
+	if len(userIds) == 0 {
+		return errors.New("userIds cannot be empty")
+	}
+
+	if len(userIds) > 50 {
+		return errors.New("cannot add more than 50 users at once")
+	}
+
+	// Verifica che tutti gli ID siano validi (positivi)
+	for i, id := range userIds {
+		if id <= 0 {
+			return errors.New("invalid user ID at index " + strconv.Itoa(i))
+		}
+	}
+
+	// Verifica che non ci siano duplicati
+	seen := make(map[int]bool)
+	for i, id := range userIds {
+		if seen[id] {
+			return errors.New("duplicate user ID " + strconv.Itoa(id) + " at index " + strconv.Itoa(i))
+		}
+		seen[id] = true
+	}
+
+	return nil
+}
+
+// ...existing code...
+
+var emojiRegex = regexp.MustCompile(`^(\p{So}|\p{Sk}|\x{200D}|\x{FE0F})+$`)
+
+func validateEmoji(emoji string) error {
+	if emoji == "" {
+		return errors.New("emoji cannot be empty")
+	}
+
+	// Rimuovi spazi bianchi
+	emoji = strings.TrimSpace(emoji)
+
+	if len(emoji) < 1 || len(emoji) > 10 {
+		return errors.New("emoji must be between 1 and 10 characters")
+	}
+
+	// Verifica che sia effettivamente un'emoji
+	// Gli emoji sono caratteri Unicode nei range:
+	// - \p{So} = Symbol, Other (emoji base)
+	// - \p{Sk} = Symbol, Modifier (skin tone modifiers)
+	// - \u200D = Zero Width Joiner (per emoji composite)
+	// - \uFE0F = Variation Selector (per emoji style)
+
+	if !emojiRegex.MatchString(emoji) {
+		return errors.New("invalid emoji: only emoji characters are allowed")
 	}
 
 	return nil

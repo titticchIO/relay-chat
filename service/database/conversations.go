@@ -304,3 +304,68 @@ func (db *appdbimpl) SetGroupName(authId int, cid int, newName string) (GroupCon
 	}
 	return gc, nil
 }
+
+func (db *appdbimpl) AddToGroup(authId int, cid int, userIds []int) (GroupConversation, error) {
+	query := `SELECT COUNT(*) FROM users_conversations
+	WHERE user = ? AND conversation = ?`
+	var exists int
+	err := db.c.QueryRow(query, authId, cid).Scan(&exists)
+	if err != nil {
+		return GroupConversation{}, nil
+	}
+	if exists == 0 {
+		return GroupConversation{}, errors.New("the user is not in the group")
+	}
+	for _, userId := range userIds {
+		queryUA := `SELECT COUNT(*)
+		FROM users_conversations WHERE user = ? and conversation = ?`
+		err = db.c.QueryRow(queryUA, userId, cid).Scan(&exists)
+		if err != nil {
+			return GroupConversation{}, nil
+		}
+		if exists != 0 {
+			return GroupConversation{}, errors.New("the user is already in the group")
+		}
+
+		query = `INSERT INTO users_conversations(user, conversation)
+		VALUES (?, ?)`
+		_, err = db.c.Exec(query, userId, cid)
+		if err != nil {
+			return GroupConversation{}, nil
+		}
+	}
+	var participants []User
+	participantsQuery := `
+        SELECT u.id, u.username, u.photoProfile
+        FROM users u
+        JOIN users_conversations uc ON uc.user = u.id
+        WHERE uc.conversation = ?`
+
+	rows, err := db.c.Query(participantsQuery, cid)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.Id, &u.Username, &u.PhotoProfile); err != nil {
+			return GroupConversation{}, err
+		}
+		participants = append(participants, u)
+	}
+	var gName, gphoto sql.NullString
+	query = `SELECT groupName, groupPhoto FROM conversations WHERE id = ?`
+	err = db.c.QueryRow(query, cid).Scan(&gName, &gphoto)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	gc := GroupConversation{
+		Id:           cid,
+		TypeC:        "group",
+		GroupName:    gName.String,
+		GroupPhoto:   gphoto.String,
+		Participants: participants,
+	}
+	return gc, nil
+}
