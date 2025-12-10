@@ -1,5 +1,10 @@
 package database
 
+const (
+	QueryU = `SELECT id, username, photoProfile
+	FROM users WHERE id = ?`
+)
+
 func (db *appdbimpl) CreateUser(username string, photoProfile string) (int, error) {
 	res, err := db.c.Exec("INSERT INTO users (username, photoProfile) VALUES (?, ?)", username, photoProfile)
 	if err != nil {
@@ -68,9 +73,7 @@ func (db *appdbimpl) SetMyUserName(authId int, newUsername string) (User, error)
 		return User{}, err
 	}
 	var u User
-	queryU := `SELECT id, username, photoProfile
-	FROM users WHERE id = ?`
-	err = db.c.QueryRow(queryU, authId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
+	err = db.c.QueryRow(QueryU, authId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
 	if err != nil {
 		return User{}, err
 	}
@@ -86,9 +89,7 @@ func (db *appdbimpl) SetMyPhoto(authId int, photo string) (User, error) {
 		return User{}, err
 	}
 	var u User
-	queryU := `SELECT id, username, photoProfile
-	FROM users WHERE id = ?`
-	err = db.c.QueryRow(queryU, authId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
+	err = db.c.QueryRow(QueryU, authId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
 	if err != nil {
 		return User{}, err
 	}

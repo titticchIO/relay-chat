@@ -5,6 +5,16 @@ import (
 	"errors"
 )
 
+const (
+	ConversationTypePrivate = "private"
+	ConversationTypeGroup   = "group"
+	queryGetParticipants    = `
+        SELECT u.id, u.username, u.photoProfile
+        FROM users u
+        JOIN users_conversations uc ON uc.user = u.id
+        WHERE uc.conversation = ?`
+)
+
 func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, error) {
 	query := `SELECT c.id, c.type, c.groupName, c.groupPhoto
 	FROM conversations c, users_conversations uc
@@ -24,11 +34,11 @@ func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, erro
 		}
 
 		// 2. Logica per assegnare Nome e Foto
-		if t == "group" {
-			// Se è un gruppo, usa i dati letti (se validi)
+		switch t {
+		case ConversationTypeGroup:
 			p.Name = groupName.String
 			p.ConversationPhoto = groupPhoto.String
-		} else if t == "private" {
+		case ConversationTypePrivate:
 			queryU := `SELECT u.username, u.photoProfile
 			FROM users u, users_conversations uc
 			WHERE u.id = uc.user AND uc.conversation = ? AND uc.user != ?`
@@ -67,7 +77,6 @@ func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, erro
 		cp = append(cp, p)
 	}
 	return cp, nil
-
 }
 
 func (db *appdbimpl) NewPrivateConversation(authId int, otherId int) (PrivateConversation, error) {
@@ -88,7 +97,7 @@ func (db *appdbimpl) NewPrivateConversation(authId int, otherId int) (PrivateCon
 	if err == nil && existingId > 0 {
 		return PrivateConversation{}, errors.New("conversation already exists")
 	}
-	if err != nil && err != sql.ErrNoRows {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return PrivateConversation{}, err
 	}
 	queryC := `INSERT INTO conversations(type)
@@ -146,7 +155,7 @@ func (db *appdbimpl) NewGroupConversation(authId int, userIds []int, groupName s
 	if err != nil {
 		return GroupConversation{}, err
 	}
-	var ul []User
+	ul := make([]User, 0, len(userIds))
 	for _, userId := range userIds {
 		_, err := db.c.Exec(queryUC, userId, cid)
 		if err != nil {
@@ -201,13 +210,8 @@ func (db *appdbimpl) LeaveGroup(authId int, cid int) (GroupConversation, error) 
 		return GroupConversation{}, err
 	}
 	var participants []User
-	participantsQuery := `
-        SELECT u.id, u.username, u.photoProfile
-        FROM users u
-        JOIN users_conversations uc ON uc.user = u.id
-        WHERE uc.conversation = ?`
 
-	rows, err := db.c.Query(participantsQuery, cid)
+	rows, err := db.c.Query(queryGetParticipants, cid)
 	if err != nil {
 		return GroupConversation{}, err
 	}
@@ -270,13 +274,7 @@ func (db *appdbimpl) SetGroupName(authId int, cid int, newName string) (GroupCon
 		return GroupConversation{}, err
 	}
 	var participants []User
-	participantsQuery := `
-        SELECT u.id, u.username, u.photoProfile
-        FROM users u
-        JOIN users_conversations uc ON uc.user = u.id
-        WHERE uc.conversation = ?`
-
-	rows, err := db.c.Query(participantsQuery, cid)
+	rows, err := db.c.Query(queryGetParticipants, cid)
 	if err != nil {
 		return GroupConversation{}, err
 	}
@@ -335,13 +333,7 @@ func (db *appdbimpl) AddToGroup(authId int, cid int, userIds []int) (GroupConver
 		}
 	}
 	var participants []User
-	participantsQuery := `
-        SELECT u.id, u.username, u.photoProfile
-        FROM users u
-        JOIN users_conversations uc ON uc.user = u.id
-        WHERE uc.conversation = ?`
-
-	rows, err := db.c.Query(participantsQuery, cid)
+	rows, err := db.c.Query(queryGetParticipants, cid)
 	if err != nil {
 		return GroupConversation{}, err
 	}

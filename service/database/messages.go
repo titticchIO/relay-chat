@@ -13,7 +13,7 @@ func (db *appdbimpl) SendMessage(cid int, mess string, media []string, authId in
 		return Message{}, err
 	}
 	query := `INSERT INTO messages(message, media, conversation, user)
-	VALUES (?, ?, ?, ?) ` //da rimpiazzare l'1 con l'id dello user (da implementare bearer)
+	VALUES (?, ?, ?, ?) ` // da rimpiazzare l'1 con l'id dello user (da implementare bearer)
 	res, err := db.c.Exec(query, mess, mediaJSON, cid, authId)
 	if err != nil {
 		return Message{}, err
@@ -69,7 +69,7 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 	}
 	var ms []Message
 
-	for rows.Next() { //scorre tutti i messaggi della conversazione
+	for rows.Next() { // scorre tutti i messaggi della conversazione
 		var m Message
 		var mediaString sql.NullString
 		err2 := rows.Scan(&m.Id, &m.Message, &mediaString, &m.Timestamp)
@@ -232,3 +232,64 @@ func (db *appdbimpl) ForwardMessage(authId int, mId int, cIds []int) (ForwardedM
 	return mf, nil
 
 }
+
+func (db *appdbimpl) DeleteComment(authId int, commId int, mId int) error {
+	var dbMessageId int
+	query := `SELECT message FROM comments WHERE id = ? AND user = ?`
+	err := db.c.QueryRow(query, commId, authId).Scan(&dbMessageId)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			return errors.New("comment not found or user not authorized to delete it")
+		}
+		return err
+	}
+
+	if dbMessageId != mId {
+		return errors.New("comment does not belong to the specified message")
+	}
+
+	// 2. Verifica che l'utente faccia parte della conversazione del messaggio
+	query = `SELECT COUNT(*)
+    FROM messages m, users_conversations uc
+    WHERE m.id = ? AND m.conversation = uc.conversation AND uc.user = ?`
+
+	var exists int
+	err = db.c.QueryRow(query, mId, authId).Scan(&exists)
+	if err != nil {
+		return err
+	}
+	if exists == 0 {
+		return errors.New("user is not in the conversation associated with this message")
+	}
+
+	query = `DELETE FROM comments WHERE id = ?`
+	_, err = db.c.Exec(query, commId)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+// func (db *appdbimpl) ReplyMessage(authId int, mId int, mess string, media []string) (Message, error) {
+// 	query := `SELECT COUNT(*)
+// 	FROM messages m, conversations c, users_conversations uc
+// 	WHERE m.conversation = c.id AND m.id = ? AND uc.conversation = c.id AND uc.user = ?`
+// 	var exists int
+// 	err := db.c.QueryRow(query, mId, authId).Scan(&exists)
+// 	if err != nil {
+// 		return Message{}, err
+// 	}
+// 	if exists == 0 {
+// 		return Message{}, errors.New("the authenticated user is not in the conversation of the message")
+// 	}
+// 	query = `SELECT c.id
+// 	FROM conversations c, messages m
+// 	WHERE m.id = ? AND m.conversation = c.id`
+// 	var cId string
+// 	err = db.c.QueryRow(query, mId).Scan(&cId)
+// 	if err != nil {
+// 		return Message{}, err
+// 	}
+
+// }
+// DA CAMBIARE FUNZIONI E COSE PERCHE' E' STATO AGGIUNTO REPLY_TO

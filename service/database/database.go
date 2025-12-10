@@ -24,6 +24,7 @@ type AppDatabase interface {
 	CommentMessage(authId int, mId int, emoji string) (Comment, error)
 	DeleteMessage(authId int, mId int) error
 	ForwardMessage(authId int, mId int, cIds []int) (ForwardedMessage, error)
+	DeleteComment(authId int, commId int, mId int) error
 	Ping() error
 }
 

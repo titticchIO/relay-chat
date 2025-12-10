@@ -21,9 +21,17 @@ func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(c)
+	if err = json.NewEncoder(w).Encode(c); err != nil {
+		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 
 }
+
+const (
+	ConversationTypePrivate = "private"
+	ConversationTypeGroup   = "group"
+)
 
 func (rt *_router) newConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	id, err := GetAuthenticatedId(r)
@@ -42,7 +50,7 @@ func (rt *_router) newConversation(w http.ResponseWriter, r *http.Request, ps ht
 		return
 	}
 	switch newConv.Type {
-	case "private":
+	case ConversationTypePrivate:
 		var newPriv privateConversation
 		newPriv, err = rt.db.NewPrivateConversation(id, newConv.UserIds[0])
 		if err != nil {
@@ -51,8 +59,12 @@ func (rt *_router) newConversation(w http.ResponseWriter, r *http.Request, ps ht
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(newPriv)
-	case "group":
+		if err = json.NewEncoder(w).Encode(newPriv); err != nil {
+			http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+	case ConversationTypeGroup:
 		var newGroup groupConversation
 		newGroup, err = rt.db.NewGroupConversation(id, newConv.UserIds, newConv.GroupName, newConv.GroupPhoto)
 		if err != nil {
@@ -61,7 +73,10 @@ func (rt *_router) newConversation(w http.ResponseWriter, r *http.Request, ps ht
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(newGroup)
+		if err = json.NewEncoder(w).Encode(newGroup); err != nil {
+			http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 
 }
@@ -81,7 +96,10 @@ func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprou
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(gc)
+	if err = json.NewEncoder(w).Encode(gc); err != nil {
+		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 }
 
 func (rt *_router) setGroupName(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
@@ -112,7 +130,10 @@ func (rt *_router) setGroupName(w http.ResponseWriter, r *http.Request, ps httpr
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(gc)
+	if err = json.NewEncoder(w).Encode(gc); err != nil {
+		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 }
 
 func (rt *_router) addToGroup(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
@@ -141,5 +162,8 @@ func (rt *_router) addToGroup(w http.ResponseWriter, r *http.Request, ps httprou
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(gc)
+	if err = json.NewEncoder(w).Encode(gc); err != nil {
+		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 }

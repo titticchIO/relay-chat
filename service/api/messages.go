@@ -36,14 +36,18 @@ func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps ht
 
 	w.Header().Set("Content-Type", "application/json")
 	switch c.Type {
-	case "private":
+	case ConversationTypePrivate:
 		var pc privateConversation
 		pc.Id = c.Id
 		pc.Messages = c.Messages
 		pc.TypeC = c.Type
 		pc.Participants = c.Participants
-		json.NewEncoder(w).Encode(pc)
-	case "group":
+		if err = json.NewEncoder(w).Encode(pc); err != nil {
+			http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+	case ConversationTypeGroup:
 		var gc groupConversation
 		gc.Id = c.Id
 		gc.Messages = c.Messages
@@ -51,7 +55,11 @@ func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps ht
 		gc.GroupName = c.GroupName
 		gc.GroupPhoto = c.GroupPhoto
 		gc.Participants = c.Participants
-		json.NewEncoder(w).Encode(gc)
+		if err = json.NewEncoder(w).Encode(gc); err != nil {
+			http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
 	}
 }
 
@@ -81,7 +89,11 @@ func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httpro
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(m)
+
+	if err = json.NewEncoder(w).Encode(m); err != nil {
+		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 }
 
 func (rt *_router) commentMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
@@ -111,7 +123,11 @@ func (rt *_router) commentMessage(w http.ResponseWriter, r *http.Request, ps htt
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(comm)
+	if err = json.NewEncoder(w).Encode(comm); err != nil {
+		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
 }
 
 func (rt *_router) deleteMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
@@ -156,5 +172,49 @@ func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps htt
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(fm)
+	if err = json.NewEncoder(w).Encode(fm); err != nil {
+		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 }
+
+func (rt *_router) deleteComment(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+	midString := ps.ByName("messageId")
+	mId, _ := strconv.Atoi(midString)
+	comIdString := ps.ByName("commentId")
+	comId, _ := strconv.Atoi(comIdString)
+	err = rt.db.DeleteComment(id, comId, mId)
+	if err != nil {
+		http.Error(w, "Error deleting comment: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// func (rt *_router) replyMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+// 	id, err := GetAuthenticatedId(r)
+// 	if err != nil {
+// 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+// 		return
+// 	}
+// 	midString := ps.ByName("messageId")
+// 	mId, _ := strconv.Atoi(midString)
+
+// 	var mess messSent
+// 	err = json.NewDecoder(r.Body).Decode(&mess)
+// 	if err != nil {
+// 		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+// 		return
+// 	}
+// 	if err = mess.Validate(); err != nil {
+// 		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+// 		return
+// 	}
+// }
+
+// DA CAMBIARE FUNZIONI E COSE PERCHE' E' STATO AGGIUNTO REPLY_TO
