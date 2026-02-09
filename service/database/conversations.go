@@ -83,6 +83,9 @@ func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, erro
 
 		cp = append(cp, p)
 	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
 	return cp, nil
 }
 
@@ -231,6 +234,9 @@ func (db *appdbimpl) LeaveGroup(authId int, cid int) (GroupConversation, error) 
 		}
 		participants = append(participants, u)
 	}
+	if err = rows.Err(); err != nil {
+		return GroupConversation{}, err
+	}
 
 	// 5. (Opzionale) Se il gruppo è vuoto, eliminalo
 	if len(participants) == 0 {
@@ -294,6 +300,9 @@ func (db *appdbimpl) SetGroupName(authId int, cid int, newName string) (GroupCon
 		}
 		participants = append(participants, u)
 	}
+	if err = rows.Err(); err != nil {
+		return GroupConversation{}, err
+	}
 	var gphoto sql.NullString
 	query = `SELECT groupPhoto FROM conversations WHERE id = ?`
 	err = db.c.QueryRow(query, cid).Scan(&gphoto)
@@ -353,6 +362,9 @@ func (db *appdbimpl) AddToGroup(authId int, cid int, userIds []int) (GroupConver
 		}
 		participants = append(participants, u)
 	}
+	if err = rows.Err(); err != nil {
+		return GroupConversation{}, err
+	}
 	var gName, gphoto sql.NullString
 	query = `SELECT groupName, groupPhoto FROM conversations WHERE id = ?`
 	err = db.c.QueryRow(query, cid).Scan(&gName, &gphoto)
@@ -411,7 +423,9 @@ func (db *appdbimpl) SetGroupPhoto(authId int, cid int, file multipart.File, ext
 	relPath := filepath.ToSlash(filepath.Join("groups", strconv.Itoa(cid), name))
 	query := "UPDATE conversations SET groupPhoto = ? WHERE id = ?"
 	_, err = db.c.Exec(query, relPath, cid)
-
+	if err != nil {
+		return GroupConversation{}, err
+	}
 	var participants []User
 	rows, err := db.c.Query(queryGetParticipants, cid)
 	if err != nil {
@@ -425,6 +439,9 @@ func (db *appdbimpl) SetGroupPhoto(authId int, cid int, file multipart.File, ext
 			return GroupConversation{}, err
 		}
 		participants = append(participants, u)
+	}
+	if err = rows.Err(); err != nil {
+		return GroupConversation{}, err
 	}
 	var gName, gphoto sql.NullString
 	query = `SELECT groupName, groupPhoto FROM conversations WHERE id = ?`

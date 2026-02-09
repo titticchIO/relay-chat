@@ -1,16 +1,12 @@
 package api
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/titticchIO/relay-chat/service/database"
 )
-
-type messSent struct {
-	Message string   `json:"message"`
-	Media   []string `json:"media"`
-}
 
 type UserInput struct {
 	Username     string `json:"username"`
@@ -43,11 +39,12 @@ type NewConversation struct {
 }
 
 type MessageResponse struct {
-	Id        int          `json:"id"`
-	Message   string       `json:"message,omitempty"`
-	Media     []ImageURI   `json:"media,omitempty"`
-	Timestamp time.Time    `json:"timestamp"`
-	Sender    UserResponse `json:"sender"`
+	Id         int          `json:"id"`
+	Message    string       `json:"message,omitempty"`
+	Media      []ImageURI   `json:"media,omitempty"`
+	Replied_to int          `json:"replied_to,omitempty"`
+	Timestamp  time.Time    `json:"timestamp"`
+	Sender     UserResponse `json:"sender"`
 }
 
 type PrivateConversationResponse struct {
@@ -95,6 +92,11 @@ type commentsListResponse struct {
 	Comments []CommentResponse `json:"comments"`
 }
 
+type LoginResponse struct {
+	UserResponse
+	Token string `json:"token"`
+}
+
 func toImageURL(path string) string {
 	if path == "" {
 		return ""
@@ -128,10 +130,11 @@ func mapUsersResponse(users []database.User) []UserResponse {
 
 func mapMessageResponse(m database.Message) MessageResponse {
 	resp := MessageResponse{
-		Id:        m.Id,
-		Message:   m.Message,
-		Timestamp: m.Timestamp,
-		Sender:    mapUserResponse(m.Sender),
+		Id:         m.Id,
+		Message:    m.Message,
+		Timestamp:  m.Timestamp,
+		Replied_to: m.Replied_to,
+		Sender:     mapUserResponse(m.Sender),
 	}
 	if m.Media != "" {
 		resp.Media = []ImageURI{{Image: toImageURL(m.Media)}}
@@ -238,6 +241,13 @@ func mapCommentsResponse(comments []database.Comment) []CommentResponse {
 		out = append(out, mapCommentResponse(c))
 	}
 	return out
+}
+
+func mapLoginResponse(u database.User) LoginResponse {
+	return LoginResponse{
+		UserResponse: mapUserResponse(u),
+		Token:        strconv.Itoa(u.Id),
+	}
 }
 
 func mapForwardedMessageResponse(f database.ForwardedMessage) ForwardedMessageResponse {

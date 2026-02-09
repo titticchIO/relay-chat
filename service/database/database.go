@@ -9,7 +9,7 @@ import (
 
 // AppDatabase is the high level interface for the DB
 type AppDatabase interface {
-	CreateUser(username string, file multipart.File, ext string) (User, error)
+	// CreateUser(username string, file multipart.File, ext string) (User, error)
 	GetUsers() ([]User, error)
 	GetUsersByUsername(username string) ([]User, error)
 	GetConversation(id int) (Conversation, error)
@@ -29,6 +29,8 @@ type AppDatabase interface {
 	DeleteComment(authId int, commId int, mId int) error
 	SeeReactions(authId int, mId int) ([]Comment, error)
 	SetGroupPhoto(authId int, cid int, file multipart.File, ext string) (GroupConversation, error)
+	ReplyMessage(authId int, mId int, mess string, media multipart.File, ext string) (Message, error)
+	DoLogin(username string) (User, error)
 	Ping() error
 }
 
@@ -52,7 +54,7 @@ func New(db *sql.DB) (AppDatabase, error) {
 		CREATE TABLE users (
 			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, 
 			username TEXT NOT NULL UNIQUE,
-			photoProfile TEXT
+			photoProfile TEXT NOT NULL DEFAULT 'standard/profile_photo.png'
 		);
 		CREATE TABLE conversations (
 			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -72,10 +74,12 @@ func New(db *sql.DB) (AppDatabase, error) {
 			message TEXT,
 			media TEXT,
 			conversation INTEGER NOT NULL,
+			replied_to INTEGER,
 			user INTEGER NOT NULL,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			FOREIGN KEY (conversation) REFERENCES conversations(id) ON DELETE CASCADE,
 			FOREIGN KEY (user) REFERENCES users(id) ON DELETE SET NULL,
+			FOREIGN KEY (replied_to) REFERENCES messages(id),
 			CHECK (message IS NOT NULL OR media IS NOT NULL)
 		);
 		CREATE TABLE comments (

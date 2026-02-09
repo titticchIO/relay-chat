@@ -11,28 +11,55 @@ import (
 )
 
 const (
+	DefaultProfilePhotoPath = "standard/profile_photo.png"
+
 	QueryU = `SELECT id, username, photoProfile
 	FROM users WHERE id = ?`
 )
 
-func (db *appdbimpl) CreateUser(username string, file multipart.File, ext string) (User, error) {
-	res, err := db.c.Exec("INSERT INTO users (username, photoProfile) VALUES (?, ?)", username, "")
+// func (db *appdbimpl) CreateUser(username string, file multipart.File, ext string) (User, error) {
+// 	res, err := db.c.Exec("INSERT INTO users (username, photoProfile) VALUES (?, ?)", username, "")
+// 	if err != nil {
+// 		return User{}, err
+// 	}
+
+// 	lastInsertID, err := res.LastInsertId()
+// 	if err != nil {
+// 		return User{}, err
+// 	}
+
+// 	id := int(lastInsertID)
+// 	if file != nil {
+// 		return db.SetMyPhoto(id, file, ext)
+// 	}
+
+// 	var u User
+// 	err = db.c.QueryRow(QueryU, id).Scan(&u.Id, &u.Username, &u.PhotoProfile)
+// 	if err != nil {
+// 		return User{}, err
+// 	}
+// 	return u, nil
+// }
+
+func (db *appdbimpl) DoLogin(username string) (User, error) {
+	query := `SELECT COUNT(*)
+	FROM users WHERE username = ?`
+	var exists int
+	err := db.c.QueryRow(query, username).Scan(&exists)
 	if err != nil {
 		return User{}, err
 	}
-
-	lastInsertID, err := res.LastInsertId()
-	if err != nil {
-		return User{}, err
+	if exists == 0 {
+		query = `INSERT INTO users (username, photoProfile) VALUES (?, ?)`
+		_, err := db.c.Exec(query, username, DefaultProfilePhotoPath)
+		if err != nil {
+			return User{}, err
+		}
 	}
-
-	id := int(lastInsertID)
-	if file != nil {
-		return db.SetMyPhoto(id, file, ext)
-	}
-
+	query = `SELECT id, username, photoProfile
+	FROM users WHERE username = ?`
 	var u User
-	err = db.c.QueryRow(QueryU, id).Scan(&u.Id, &u.Username, &u.PhotoProfile)
+	err = db.c.QueryRow(query, username).Scan(&u.Id, &u.Username, &u.PhotoProfile)
 	if err != nil {
 		return User{}, err
 	}

@@ -2,82 +2,104 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
-	"io"
-	"mime/multipart"
 	"net/http"
-	"strings"
 
 	"github.com/titticchIO/relay-chat/service/api/reqcontext"
 	"github.com/titticchIO/relay-chat/service/database"
 	"github.com/julienschmidt/httprouter"
 )
 
-func (rt *_router) createUser(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
-	contentType := r.Header.Get("Content-Type")
-	if !strings.HasPrefix(contentType, "multipart/form-data") {
-		http.Error(w, "content type must be multipart/form-data", http.StatusBadRequest)
-		return
-	}
+// func (rt *_router) createUser(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+// 	contentType := r.Header.Get("Content-Type")
+// 	if !strings.HasPrefix(contentType, "multipart/form-data") {
+// 		http.Error(w, "content type must be multipart/form-data", http.StatusBadRequest)
+// 		return
+// 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
-	err := r.ParseMultipartForm(10 << 20)
+// 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+// 	err := r.ParseMultipartForm(10 << 20)
+// 	if err != nil {
+// 		http.Error(w, "invalid multipart payload or file too large", http.StatusBadRequest)
+// 		return
+// 	}
+
+// 	username := r.FormValue("username")
+// 	if err = validateUsername(username); err != nil {
+// 		http.Error(w, err.Error(), http.StatusBadRequest)
+// 		return
+// 	}
+
+// 	var file multipart.File
+// 	var ext string
+// 	file, _, ferr := r.FormFile("photoProfile")
+// 	switch {
+// 	case ferr == nil:
+// 		sniff := make([]byte, 512)
+// 		n, readErr := io.ReadFull(file, sniff)
+// 		if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+// 			file.Close()
+// 			http.Error(w, "cannot read uploaded file", http.StatusBadRequest)
+// 			return
+// 		}
+
+// 		detectedType := http.DetectContentType(sniff[:n])
+// 		var ok bool
+// 		ext, ok = allowedImageContentTypes[detectedType]
+// 		if !ok {
+// 			file.Close()
+// 			http.Error(w, "unsupported image format (must be JPEG, PNG, GIF, or WebP)", http.StatusBadRequest)
+// 			return
+// 		}
+// 		if _, err = file.Seek(0, io.SeekStart); err != nil {
+// 			file.Close()
+// 			http.Error(w, "cannot rewind uploaded file", http.StatusBadRequest)
+// 			return
+// 		}
+// 	case errors.Is(ferr, http.ErrMissingFile):
+// 		// Foto opzionale in creazione utente.
+// 	default:
+// 		http.Error(w, "invalid photoProfile field", http.StatusBadRequest)
+// 		return
+// 	}
+// 	if file != nil {
+// 		defer file.Close()
+// 	}
+
+// 	user, err := rt.db.CreateUser(username, file, ext)
+// 	if err != nil {
+// 		http.Error(w, "Error creating user: "+err.Error(), http.StatusInternalServerError)
+// 		return
+// 	}
+
+// 	w.Header().Set("Content-Type", "application/json")
+// 	w.WriteHeader(http.StatusCreated)
+// 	if err = json.NewEncoder(w).Encode(mapUserResponse(user)); err != nil {
+// 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+// 		return
+// 	}
+// }
+
+func (rt *_router) doLogin(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	var input struct {
+		Username string `json:"username"`
+	}
+	err := json.NewDecoder(r.Body).Decode(&input)
 	if err != nil {
-		http.Error(w, "invalid multipart payload or file too large", http.StatusBadRequest)
+		http.Error(w, "Invalid JSON body", http.StatusBadRequest)
 		return
 	}
-
-	username := r.FormValue("username")
-	if err = validateUsername(username); err != nil {
+	if err = validateUsername(input.Username); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-
-	var file multipart.File
-	var ext string
-	file, _, ferr := r.FormFile("photoProfile")
-	switch {
-	case ferr == nil:
-		sniff := make([]byte, 512)
-		n, readErr := io.ReadFull(file, sniff)
-		if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
-			file.Close()
-			http.Error(w, "cannot read uploaded file", http.StatusBadRequest)
-			return
-		}
-
-		detectedType := http.DetectContentType(sniff[:n])
-		var ok bool
-		ext, ok = allowedImageContentTypes[detectedType]
-		if !ok {
-			file.Close()
-			http.Error(w, "unsupported image format (must be JPEG, PNG, GIF, or WebP)", http.StatusBadRequest)
-			return
-		}
-		if _, err = file.Seek(0, io.SeekStart); err != nil {
-			file.Close()
-			http.Error(w, "cannot rewind uploaded file", http.StatusBadRequest)
-			return
-		}
-	case errors.Is(ferr, http.ErrMissingFile):
-		// Foto opzionale in creazione utente.
-	default:
-		http.Error(w, "invalid photoProfile field", http.StatusBadRequest)
-		return
-	}
-	if file != nil {
-		defer file.Close()
-	}
-
-	user, err := rt.db.CreateUser(username, file, ext)
+	u, err := rt.db.DoLogin(input.Username)
 	if err != nil {
-		http.Error(w, "Error creating user: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Error during login: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	if err = json.NewEncoder(w).Encode(mapUserResponse(user)); err != nil {
+	w.WriteHeader(http.StatusOK)
+	if err = json.NewEncoder(w).Encode(mapLoginResponse(u)); err != nil {
 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -109,7 +131,7 @@ func (rt *_router) getUsers(w http.ResponseWriter, r *http.Request, ps httproute
 
 }
 
-func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps httprouter.Params, _ reqcontext.RequestContext) {
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)

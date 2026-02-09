@@ -3,11 +3,12 @@ package database
 import "time"
 
 type Message struct {
-	Id        int
-	Message   string
-	Media     string
-	Timestamp time.Time
-	Sender    User
+	Id         int
+	Message    string
+	Media      string
+	Replied_to int
+	Timestamp  time.Time
+	Sender     User
 }
 
 // da fare una struct unica dove mettere tutti i campi poi nell'api conversations

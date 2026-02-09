@@ -267,14 +267,87 @@ func (rt *_router) seeReactions(w http.ResponseWriter, r *http.Request, ps httpr
 	}
 }
 
-// func (rt *_router) replyMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
-// 	id, err := GetAuthenticatedId(r)
-// 	if err != nil {
-// 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
-// 		return
-// 	}
-// 	midString := ps.ByName("messageId")
-// 	mId, _ := strconv.Atoi(midString)
+func (rt *_router) replyMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+	midString := ps.ByName("messageId")
+	mId, _ := strconv.Atoi(midString)
+	contentType := r.Header.Get("Content-Type")
+	if !strings.HasPrefix(contentType, "multipart/form-data") {
+		http.Error(w, "content type must be multipart/form-data", http.StatusBadRequest)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	if err = r.ParseMultipartForm(10 << 20); err != nil {
+		http.Error(w, "invalid multipart payload or file too large", http.StatusBadRequest)
+		return
+	}
+
+	mess := sanitizeMessage(r.FormValue("message"))
+	var file multipart.File
+	var ext string
+	fileProvided := false
+
+	f, _, ferr := r.FormFile("photo")
+	switch {
+	case ferr == nil:
+		file = f
+		fileProvided = true
+		sniff := make([]byte, 512)
+		n, readErr := io.ReadFull(file, sniff)
+		if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+			file.Close()
+			http.Error(w, "cannot read uploaded file", http.StatusBadRequest)
+			return
+		}
+		detectedType := http.DetectContentType(sniff[:n])
+		var ok bool
+		ext, ok = allowedImageContentTypes[detectedType]
+		if !ok {
+			file.Close()
+			http.Error(w, "unsupported image format (must be JPEG, PNG, GIF, or WebP)", http.StatusBadRequest)
+			return
+		}
+		if _, err = file.Seek(0, io.SeekStart); err != nil {
+			file.Close()
+			http.Error(w, "cannot rewind uploaded file", http.StatusBadRequest)
+			return
+		}
+	case errors.Is(ferr, http.ErrMissingFile):
+		// photo opzionale
+	default:
+		http.Error(w, "invalid photo field", http.StatusBadRequest)
+		return
+	}
+
+	if mess == "" && !fileProvided {
+		http.Error(w, "at least one of message or media required", http.StatusBadRequest)
+		return
+	}
+
+	if fileProvided {
+		defer file.Close()
+	}
+
+	var m database.Message
+	m, err = rt.db.ReplyMessage(id, mId, mess, file, ext)
+	if err != nil {
+		http.Error(w, "Error sending message: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+
+	if err = json.NewEncoder(w).Encode(mapMessageResponse(m)); err != nil {
+		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+}
 
 // 	var mess messSent
 // 	err = json.NewDecoder(r.Body).Decode(&mess)

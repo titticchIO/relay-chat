@@ -1,6 +1,6 @@
 openapi: 3.0.0
 servers:
-  - url: "http://localhost:3000"
+  - url: "http://localhost:3000/v1"
 info:
   title: Relay Chat
   description: Relay Chat REST API for private and group messaging
@@ -72,7 +72,7 @@ paths:
         description: Profile photo as base64 encoded string
         required: true
         content:
-          multipart/form-data::
+          multipart/form-data:
             schema:
               $ref: "#/components/schemas/PhotoUpload"
       responses:
@@ -326,41 +326,29 @@ paths:
   /me/messages/{messageId}/reply:
     parameters:  
       - $ref: "#/components/parameters/MessageId"
-    post: #DA CAMBIARE FUNZIONI E COSE PERCHE' E' STATO AGGIUNTO REPLY_TO
+    post:
 
       tags: [Messages]
       operationId: replyMessage
       summary: Reply to a message
-      description: Reply to a message sending another message
+      description: Reply to a message sending text and/or one media file
       requestBody:
         required: true
         content:
           multipart/form-data:
             schema:
-              $ref: "#/components/schemas/MessageToBeSent"
+              $ref: "#/components/schemas/ReplyMessageToBeSent"
       responses:
         "201":
           description: Reply sent successfully
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: "#/components/schemas/Message"
-                  - type: object
-                    properties:
-                      replyTo:
-                        type: integer
-                        description: ID of the message being replied to
+                $ref: "#/components/schemas/Message"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: Original message not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/InternalServerError"
 
@@ -684,134 +672,106 @@ paths:
           "500":
             $ref: "#/components/responses/InternalServerError"
 
-    post:   
-      tags: [Users]
-      operationId: createUser
-      security: []
-      summary: create a user
-      description: Create the user
-      requestBody:
-        description: Dati dell'utente da creare
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              $ref: "#/components/schemas/UserToBeCreated"
+    # post:   
+    #   tags: [Users]
+    #   operationId: createUser
+    #   security: []
+    #   summary: create a user
+    #   description: Create the user
+    #   requestBody:
+    #     description: Dati dell'utente da creare
+    #     required: true
+    #     content:
+    #       multipart/form-data:
+    #         schema:
+    #           $ref: "#/components/schemas/UserToBeCreated"
 
-      responses:
-        "201":
-          description: User created successfully
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UserInfo"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "409":
-          description: Username already exists
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
+    #   responses:
+    #     "201":
+    #       description: User created successfully
+    #       content:
+    #         application/json:
+    #           schema:
+    #             $ref: "#/components/schemas/UserInfo"
+    #     "400":
+    #       $ref: "#/components/responses/BadRequest"
+    #     "409":
+    #       description: Username already exists
+    #       content:
+    #         application/json:
+    #           schema:
+    #             $ref: "#/components/schemas/Error"
+    #     "500":
+    #       $ref: "#/components/responses/InternalServerError"
 
 
-  /users/{userId}:
-    parameters:
-      - $ref: "#/components/parameters/UserId"
-    get:
-      tags: [Users]
-      operationId: getUserInfo
-      summary: return the user information
-      description:
-        Return the information about the user (username, 
-        profile photo, bio)
-      responses: 
-        "200":
-          description: User information returned successfully
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UserInfo"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
+  # /users/{userId}:
+  #   parameters:
+  #     - $ref: "#/components/parameters/UserId"
+  #   get:
+  #     tags: [Users]
+  #     operationId: getUserInfo
+  #     summary: return the user information
+  #     description:
+  #       Return the information about the user (username, 
+  #       profile photo, bio)
+  #     responses: 
+  #       "200":
+  #         description: User information returned successfully
+  #         content:
+  #           application/json:
+  #             schema:
+  #               $ref: "#/components/schemas/UserInfo"
+  #       "401":
+  #         $ref: "#/components/responses/Unauthorized"
+  #       "404":
+  #         description: User not found
+  #         content:
+  #           application/json:
+  #             schema:
+  #               $ref: "#/components/schemas/Error"
+  #       "500":
+  #         $ref: "#/components/responses/InternalServerError"
 
 
 
   /session/login:
-      parameters:
-        - $ref: "#/components/parameters/XAppBuild"
-        - $ref: "#/components/parameters/XAppVersion"
-        - $ref: "#/components/parameters/XAppLanguage"
-        - $ref: "#/components/parameters/XAppPlatform"
-      post:
-        tags: ["Session management"]
-        operationId: doLogin
-        security: [] # Corretto: il login deve essere pubblico!
-        summary: Log-in into system
-        description: |-
-          Perform a log-in action using username.
-          Returns a token which can be used in authenticated requests.
-        requestBody:
-          required: true
+    post:
+      tags: ["Session management"]
+      operationId: doLogin
+      security: []
+      summary: Log-in into system
+      description: |-
+        Perform a log-in action using username.
+        If the user does not exist, it is created.
+        Returns user info and a token for authenticated requests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Login payload
+              properties:
+                username:
+                  type: string
+                  pattern: '^[a-zA-Z0-9_-]+$'
+                  minLength: 3
+                  maxLength: 50
+                  description: User's username
+              required: [username]
+      responses:
+        "200":
+          description: Login successful
           content:
-            application/json: # <--- CAMBIATO IN JSON
+            application/json:
               schema:
-                type: object
-                description: Login credentials
-                properties:
-                  username: # <--- CAMBIATO DA userid A username
-                    type: string
-                    pattern: '^[a-zA-Z0-9_-]+$'
-                    minLength: 3
-                    maxLength: 50
-                    description: User's username
-                  # password:  <--- Se non hai password nel DB, toglila o rendila opzionale
-                required: [username]
-        responses:
-          "200":
-            description: Login successful
-            content:
-              application/json:
-                schema:
-                  allOf:
-                    - $ref: "#/components/schemas/UserInfo"
-                    - type: object
-                      description: Authentication token object
-                      properties:
-                        token:
-                          type: string
-                          description: Bearer token for authenticated requests
-          "400": { $ref: "#/components/responses/BadRequest" }
-          "500": { $ref: "#/components/responses/InternalServerError" }
+                $ref: "#/components/schemas/LoginResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
 
 components:
   schemas:
-    UserToBeCreated:
-      title: UserToBeCreated
-      description: Data required to register a new user
-      type: object
-      properties:
-        username: 
-          type: string
-          description: username of the user
-          minLength: 3
-          maxLength: 50
-          pattern: '^[a-zA-Z0-9_-]+$'
-        photoProfile: 
-          $ref: "#/components/schemas/PhotoUpload"
-      required: [username]
-
-
     UserInfo:
       title: User Info
       description: Public information about a user
@@ -829,6 +789,19 @@ components:
         photoProfile: 
           $ref: "#/components/schemas/ImageUri"
       required : [id, username]
+
+    LoginResponse:
+      title: LoginResponse
+      description: Response returned by login
+      allOf:
+        - $ref: "#/components/schemas/UserInfo"
+        - type: object
+          properties:
+            token:
+              type: string
+              minLength: 1
+              description: Bearer token for authenticated requests
+          required: [token]
     
     ImageUri:
       title: Image
@@ -870,6 +843,32 @@ components:
       additionalProperties: false
       minProperties: 1
 
+    ReplyMessageToBeSent:
+      title: ReplyMessageToBeSent
+      description: Payload for replying to a message (text and/or one media file)
+      type: object
+      properties:
+        message:
+          type: string
+          description: Testo del messaggio
+          minLength: 1
+          maxLength: 5000
+          pattern: '^.*$'
+          example: "Risposta"
+        media:
+          type: array
+          items:
+            type: string
+            format: binary
+            description: Media to be sent
+            minLength: 1
+            maxLength: 10485760
+          minItems: 1
+          maxItems: 1
+          description: Un solo file allegato (attualmente supportato uno solo)
+      additionalProperties: false
+      minProperties: 1
+
     Message:
       title: Message
       description: Represents a message in a conversation
@@ -892,6 +891,9 @@ components:
           items: 
             $ref: "#/components/schemas/ImageUri"
           description: File allegati 
+        repliedTo:
+          type: integer
+          description: ID of the message being replied to
         timestamp:
           type: string
           format: date-time
@@ -1043,7 +1045,7 @@ components:
           description: Id of the reaction
         emoticon:
           $ref: "#/components/schemas/Emoticon"
-        message:
+        messageId:
           type: integer
           description: Id of the message
         user:
@@ -1180,15 +1182,6 @@ components:
       required: false
       description: this is the user username
 
-    UserId: 
-      schema:
-        type: integer
-        description: e.g., /users/10
-      name: userId
-      in: path
-      required: true
-      description: this is the user id
-
     ConversationId:
       schema:
         type: integer
@@ -1215,45 +1208,6 @@ components:
       in: path
       required: true
       description: the id of the comment
-
-    XAppVersion:
-      schema:
-        type: string
-        pattern: '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$'
-        minLength: 1
-        maxLength: 10
-      name: X-App-Version
-      in: header
-      required: true
-      description: App human readable version ("semantic version" format)
-      allowEmptyValue: false
-    XAppBuild:
-      schema: { type: integer }
-      name: X-App-Build
-      in: header
-      required: true
-      description: App build number
-      allowEmptyValue: false
-    XAppLanguage:
-      schema:
-        type: string
-        pattern: '^[a-z]{2}([-_][A-Z]{2})?$'
-        minLength: 2
-        maxLength: 5
-      name: X-App-Language
-      in: header
-      required: true
-      description: App language in ISO 639-1 format
-      allowEmptyValue: false
-    XAppPlatform:
-      schema:
-        type: string
-        enum: [ios, android]
-      name: X-App-Platform
-      in: header
-      required: true
-      description: App operating system / platform
-      allowEmptyValue: false
 
   securitySchemes:
     BearerAuth:

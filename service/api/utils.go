@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/base64"
 	"errors"
 	"io"
 	"mime/multipart"
@@ -44,31 +43,31 @@ func sanitizeMessage(s string) string {
 	return b.String()
 }
 
-func (m *messSent) Validate() error {
-	if m.Message == "" && len(m.Media) == 0 {
-		return errors.New("at least one of message or media required")
-	}
-	if m.Message != "" {
-		m.Message = sanitizeMessage(m.Message)
-		if len(m.Message) < 1 || len(m.Message) > 5000 {
-			return errors.New("invalid message length")
-		}
-	}
-	if len(m.Media) > 0 {
-		if len(m.Media) < 1 || len(m.Media) > 10 {
-			return errors.New("invalid media items count")
-		}
-		for i, item := range m.Media {
-			if len(item) == 0 {
-				return errors.New("empty media item at index " + strconv.Itoa(i))
-			}
-			if len(item) > 10485760 {
-				return errors.New("media item too large at index " + strconv.Itoa(i))
-			}
-		}
-	}
-	return nil
-}
+// func (m *messSent) Validate() error {
+// 	if m.Message == "" && len(m.Media) == 0 {
+// 		return errors.New("at least one of message or media required")
+// 	}
+// 	if m.Message != "" {
+// 		m.Message = sanitizeMessage(m.Message)
+// 		if len(m.Message) < 1 || len(m.Message) > 5000 {
+// 			return errors.New("invalid message length")
+// 		}
+// 	}
+// 	if len(m.Media) > 0 {
+// 		if len(m.Media) < 1 || len(m.Media) > 10 {
+// 			return errors.New("invalid media items count")
+// 		}
+// 		for i, item := range m.Media {
+// 			if len(item) == 0 {
+// 				return errors.New("empty media item at index " + strconv.Itoa(i))
+// 			}
+// 			if len(item) > 10485760 {
+// 				return errors.New("media item too large at index " + strconv.Itoa(i))
+// 			}
+// 		}
+// 	}
+// 	return nil
+// }
 
 var reGroupName = regexp.MustCompile(`^[a-zA-Z0-9 _-]+$`)
 
@@ -125,105 +124,6 @@ func validateUsername(username string) error {
 		return errors.New("username can only contain alphanumeric characters, underscores and hyphens")
 	}
 	return nil
-}
-
-var reURL = regexp.MustCompile(`^https?://.+`)
-var reDataURL = regexp.MustCompile(`^data:image/(jpeg|jpg|png|gif|webp);base64,`)
-
-func validatePhoto(photo string) error {
-	if photo == "" {
-		return nil // Photo opzionale
-	}
-
-	// Caso 1: URL normale (http/https)
-	if reURL.MatchString(photo) {
-		if len(photo) < 1 || len(photo) > 2048 {
-			return errors.New("photo URL must be between 1 and 2048 characters")
-		}
-		return nil
-	}
-
-	// Caso 2: Data URL (base64)
-	if strings.HasPrefix(photo, "data:image/") {
-		if !reDataURL.MatchString(photo) {
-			return errors.New("invalid data URL format, must be: data:image/{jpeg|png|gif|webp};base64")
-		}
-
-		// Estrai la parte base64
-		parts := strings.Split(photo, ",")
-		if len(parts) != 2 {
-			return errors.New("invalid data URL structure")
-		}
-
-		base64Data := parts[1]
-
-		// Valida base64
-		decoded, err := base64.StdEncoding.DecodeString(base64Data)
-		if err != nil {
-			return errors.New("invalid base64 encoding")
-		}
-
-		// Limita dimensione (es. 5MB)
-		if len(decoded) > 5*1024*1024 {
-			return errors.New("image size exceeds 5MB limit")
-		}
-
-		// Verifica magic bytes per tipo immagine
-		if err := validateImageMagicBytes(decoded); err != nil {
-			return err
-		}
-
-		return nil
-	}
-
-	// Caso 3: Base64 puro (senza data URL prefix)
-	decoded, err := base64.StdEncoding.DecodeString(photo)
-	if err != nil {
-		return errors.New("photo must be a valid URL or base64 encoded image")
-	}
-
-	// Limita dimensione
-	if len(decoded) > 5*1024*1024 {
-		return errors.New("image size exceeds 5MB limit")
-	}
-
-	// Verifica magic bytes
-	if err := validateImageMagicBytes(decoded); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-// validateImageMagicBytes verifica che i byte corrispondano a un'immagine valida
-func validateImageMagicBytes(data []byte) error {
-	if len(data) < 4 {
-		return errors.New("image data too short")
-	}
-
-	// JPEG: FF D8 FF
-	if data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF {
-		return nil
-	}
-
-	// PNG: 89 50 4E 47
-	if data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 {
-		return nil
-	}
-
-	// GIF: 47 49 46 38
-	if data[0] == 0x47 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x38 {
-		return nil
-	}
-
-	// WebP: 52 49 46 46 ... 57 45 42 50
-	if len(data) >= 12 &&
-		data[0] == 0x52 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x46 &&
-		data[8] == 0x57 && data[9] == 0x45 && data[10] == 0x42 && data[11] == 0x50 {
-		return nil
-	}
-
-	return errors.New("unsupported image format (must be JPEG, PNG, GIF, or WebP)")
 }
 
 func validateGroupName(name string) error {

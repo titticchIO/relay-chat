@@ -14,6 +14,8 @@ import (
 	"github.com/gofrs/uuid"
 )
 
+const queryCountUserConversationMembership = `SELECT COUNT(*) FROM users_conversations WHERE user = ? AND conversation = ?`
+
 func (db *appdbimpl) SendMessage(cid int, mess string, file multipart.File, ext string, authId int) (Message, error) {
 	var exists int
 	queryConv := `SELECT COUNT(*) FROM conversations WHERE id = ?`
@@ -25,8 +27,7 @@ func (db *appdbimpl) SendMessage(cid int, mess string, file multipart.File, ext 
 		return Message{}, errors.New("conversation not found")
 	}
 
-	queryMember := `SELECT COUNT(*) FROM users_conversations WHERE user = ? AND conversation = ?`
-	err = db.c.QueryRow(queryMember, authId, cid).Scan(&exists)
+	err = db.c.QueryRow(queryCountUserConversationMembership, authId, cid).Scan(&exists)
 	if err != nil {
 		return Message{}, err
 	}
@@ -116,18 +117,19 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 	if groupPhoto.Valid {
 		c.GroupPhoto = groupPhoto.String
 	}
-	queryM := `SELECT id, message, media, created_at
+	queryM := `SELECT id, message, media, created_at, replied_to
 	FROM messages WHERE conversation = ?`
 	rows, err := db.c.Query(queryM, id)
 	if err != nil {
 		return Conversation{}, err
 	}
+	defer rows.Close()
 	var ms []Message
 
 	for rows.Next() { // scorre tutti i messaggi della conversazione
 		var m Message
 		var mediaString sql.NullString
-		err2 := rows.Scan(&m.Id, &m.Message, &mediaString, &m.Timestamp)
+		err2 := rows.Scan(&m.Id, &m.Message, &mediaString, &m.Timestamp, &m.Replied_to)
 		if err2 != nil {
 			return Conversation{}, err
 		}
@@ -150,6 +152,9 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 		m.Sender = u
 		ms = append(ms, m)
 	}
+	if err = rows.Err(); err != nil {
+		return Conversation{}, err
+	}
 	c.Messages = ms
 
 	var participants []User
@@ -162,6 +167,7 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 	if errP != nil {
 		return Conversation{}, err
 	}
+	defer rowsP.Close()
 	for rowsP.Next() {
 		var participant User
 		err2P := rowsP.Scan(&participant.Id, &participant.Username, &participant.PhotoProfile)
@@ -170,6 +176,9 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 		}
 		participants = append(participants, participant)
 	}
+	if err = rowsP.Err(); err != nil {
+		return Conversation{}, err
+	}
 
 	c.Participants = participants
 	return c, nil
@@ -177,8 +186,7 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 
 func (db *appdbimpl) IsUserInConversation(authId int, conversationId int) (bool, error) {
 	var count int
-	query := `SELECT COUNT(*) FROM users_conversations WHERE user = ? AND conversation = ?`
-	if err := db.c.QueryRow(query, authId, conversationId).Scan(&count); err != nil {
+	if err := db.c.QueryRow(queryCountUserConversationMembership, authId, conversationId).Scan(&count); err != nil {
 		return false, err
 	}
 	return count > 0, nil
@@ -257,11 +265,9 @@ func (db *appdbimpl) ForwardMessage(authId int, mId int, cIds []int) (ForwardedM
 	if exists == 0 {
 		return ForwardedMessage{}, errors.New("the authenticated user is not in the conversation of the message")
 	}
-	query = `SELECT COUNT(*)
-	FROM users_conversations WHERE user = ? AND conversation = ?`
 	for _, cId := range cIds {
 		var exists int
-		err := db.c.QueryRow(query, authId, cId).Scan(&exists)
+		err := db.c.QueryRow(queryCountUserConversationMembership, authId, cId).Scan(&exists)
 		if err != nil {
 			return ForwardedMessage{}, err
 		}
@@ -380,6 +386,91 @@ func (db *appdbimpl) SeeReactions(authId int, mId int) ([]Comment, error) {
 	}
 
 	return comments, nil
+}
+
+func (db *appdbimpl) ReplyMessage(authId int, mId int, mess string, media multipart.File, ext string) (Message, error) {
+	var cid int
+	queryConv := `SELECT conversation FROM messages WHERE id = ?`
+	err := db.c.QueryRow(queryConv, mId).Scan(&cid)
+	if err != nil {
+		return Message{}, err
+	}
+	var exists int
+
+	err = db.c.QueryRow(queryCountUserConversationMembership, authId, cid).Scan(&exists)
+	if err != nil {
+		return Message{}, err
+	}
+	if exists == 0 {
+		return Message{}, errors.New("user is not a participant of this conversation")
+	}
+
+	if strings.TrimSpace(mess) == "" && media == nil {
+		return Message{}, errors.New("at least one of message or media is required")
+	}
+
+	relPath := ""
+	if media != nil {
+		dir := filepath.Join("storage", "conversations", strconv.Itoa(cid))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return Message{}, err
+		}
+		uname, err := uuid.NewV4()
+		if err != nil {
+			return Message{}, err
+		}
+		name := uname.String() + ext
+		absPath := filepath.Join(dir, name)
+		dst, err := os.Create(absPath)
+		if err != nil {
+			return Message{}, err
+		}
+		defer dst.Close()
+		if _, err := io.Copy(dst, media); err != nil {
+			return Message{}, err
+		}
+		relPath = filepath.ToSlash(filepath.Join("conversations", strconv.Itoa(cid), name))
+	}
+
+	query := `INSERT INTO messages(message, media, conversation, user, replied_to)
+	VALUES (?, ?, ?, ?, ?) `
+	var mediaValue interface{}
+	if relPath == "" {
+		mediaValue = nil
+	} else {
+		mediaValue = relPath
+	}
+	res, err := db.c.Exec(query, mess, mediaValue, cid, authId, mId)
+	if err != nil {
+		return Message{}, err
+	}
+	lastInsertID, err := res.LastInsertId()
+	if err != nil {
+		return Message{}, err
+	}
+
+	var ms Message
+	ms.Id = int(lastInsertID)
+	ms.Message = mess
+	ms.Media = relPath
+	ms.Replied_to = mId
+	var timestamp time.Time
+	err = db.c.QueryRow("SELECT created_at FROM messages WHERE id = ?", lastInsertID).Scan(&timestamp)
+	if err != nil {
+		return Message{}, err
+	}
+	ms.Timestamp = timestamp
+
+	var u User
+	queryU := "SELECT id, username, photoProfile FROM users WHERE id = ?"
+	err = db.c.QueryRow(queryU, authId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
+	if err != nil {
+		return Message{}, err
+	}
+	ms.Sender = u
+
+	return ms, nil
+
 }
 
 // func (db *appdbimpl) ReplyMessage(authId int, mId int, mess string, media []string) (Message, error) {
