@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/base64"
 	"errors"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -311,4 +313,49 @@ func validateConversationIDs(ids []int) error {
 		seen[id] = struct{}{}
 	}
 	return nil
+}
+
+var allowedImageContentTypes = map[string]string{
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/gif":  ".gif",
+	"image/webp": ".webp",
+}
+
+func parseAndValidateMultipartImage(w http.ResponseWriter, r *http.Request, fieldName string, maxFileSize int64) (multipart.File, *multipart.FileHeader, string, error) {
+	contentType := r.Header.Get("Content-Type")
+	if !strings.HasPrefix(contentType, "multipart/form-data") {
+		return nil, nil, "", errors.New("content type must be multipart/form-data")
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxFileSize)
+	if err := r.ParseMultipartForm(maxFileSize); err != nil {
+		return nil, nil, "", errors.New("invalid multipart payload or file too large")
+	}
+
+	file, header, err := r.FormFile(fieldName)
+	if err != nil {
+		return nil, nil, "", errors.New("missing file field: " + fieldName)
+	}
+
+	sniff := make([]byte, 512)
+	n, err := io.ReadFull(file, sniff)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		file.Close()
+		return nil, nil, "", errors.New("cannot read uploaded file")
+	}
+
+	detectedType := http.DetectContentType(sniff[:n])
+	ext, ok := allowedImageContentTypes[detectedType]
+	if !ok {
+		file.Close()
+		return nil, nil, "", errors.New("unsupported image format (must be JPEG, PNG, GIF, or WebP)")
+	}
+
+	if _, err = file.Seek(0, io.SeekStart); err != nil {
+		file.Close()
+		return nil, nil, "", errors.New("cannot rewind uploaded file")
+	}
+
+	return file, header, ext, nil
 }

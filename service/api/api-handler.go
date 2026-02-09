@@ -22,7 +22,10 @@ func (rt *_router) Handler() http.Handler {
 	rt.router.DELETE("/me/messages/:messageId", rt.deleteMessage)
 	rt.router.POST("/me/messages/:messageId/forward", rt.forwardMessage)
 	rt.router.DELETE("/me/messages/:messageId/comments/:commentId", rt.deleteComment)
+	rt.router.PUT("/me/conversations/:conversationId/group_photo", rt.setGroupPhoto)
+	rt.router.GET("/me/messages/:messageId/comments", rt.seeReactions)
 	// Special routes
+	rt.router.ServeFiles("/storage/*filepath", http.Dir("storage"))
 	rt.router.GET("/liveness", rt.liveness)
 
 	return rt.router

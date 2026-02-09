@@ -5,7 +5,7 @@ import "time"
 type Message struct {
 	Id        int
 	Message   string
-	Media     []string
+	Media     string
 	Timestamp time.Time
 	Sender    User
 }

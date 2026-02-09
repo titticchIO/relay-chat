@@ -1,6 +1,11 @@
 package api
 
-import "github.com/titticchIO/relay-chat/service/database"
+import (
+	"strings"
+	"time"
+
+	"github.com/titticchIO/relay-chat/service/database"
+)
 
 type messSent struct {
 	Message string   `json:"message"`
@@ -12,17 +17,232 @@ type UserInput struct {
 	PhotoProfile string `json:"photoProfile"`
 }
 
-type UserResponse = database.User
-
-type NewConversation struct {
-	Type       string
-	UserIds    []int
-	GroupName  string
-	GroupPhoto string
+type ImageURI struct {
+	Image string `json:"image"`
 }
 
-type privateConversation = database.PrivateConversation
-type groupConversation = database.GroupConversation
-type User = database.User
-type Comment = database.Comment
-type ForwardedMessage = database.ForwardedMessage
+type UserResponse struct {
+	Id           int       `json:"id"`
+	Username     string    `json:"username"`
+	PhotoProfile *ImageURI `json:"photoProfile,omitempty"`
+}
+
+type usersListResponse struct {
+	Users []UserResponse `json:"users"`
+}
+
+type conversationsListResponse struct {
+	Conversations []ConversationPreviewResponse `json:"conversations"`
+}
+
+type NewConversation struct {
+	Type       string `json:"type"`
+	UserIds    []int  `json:"userIds"`
+	GroupName  string `json:"groupName,omitempty"`
+	GroupPhoto string `json:"groupPhoto,omitempty"`
+}
+
+type MessageResponse struct {
+	Id        int          `json:"id"`
+	Message   string       `json:"message,omitempty"`
+	Media     []ImageURI   `json:"media,omitempty"`
+	Timestamp time.Time    `json:"timestamp"`
+	Sender    UserResponse `json:"sender"`
+}
+
+type PrivateConversationResponse struct {
+	Id           int               `json:"id"`
+	Messages     []MessageResponse `json:"messages,omitempty"`
+	Type         string            `json:"type"`
+	Participants []UserResponse    `json:"participants"`
+}
+
+type GroupConversationResponse struct {
+	Id         int               `json:"id"`
+	Messages   []MessageResponse `json:"messages,omitempty"`
+	Type       string            `json:"type"`
+	GroupName  string            `json:"groupName"`
+	GroupPhoto *ImageURI         `json:"groupPhoto,omitempty"`
+	Members    []UserResponse    `json:"members"`
+}
+
+type ConversationPreviewResponse struct {
+	Id                int       `json:"id"`
+	LastMessage       string    `json:"lastMessage,omitempty"`
+	LastSender        string    `json:"lastSender,omitempty"`
+	ConversationPhoto *ImageURI `json:"conversationPhoto,omitempty"`
+	Name              string    `json:"name"`
+	Timestamp         time.Time `json:"timestamp,omitempty"`
+}
+
+type CommentResponse struct {
+	Id       int              `json:"id"`
+	Emoticon EmoticonResponse `json:"emoticon"`
+	Message  int              `json:"message"`
+	User     int              `json:"user"`
+}
+
+type ForwardedMessageResponse struct {
+	MessageID       int   `json:"messageId"`
+	ConversationIDs []int `json:"conversationIds"`
+}
+
+type EmoticonResponse struct {
+	Emoji string `json:"emoji"`
+}
+
+type commentsListResponse struct {
+	Comments []CommentResponse `json:"comments"`
+}
+
+func toImageURL(path string) string {
+	if path == "" {
+		return ""
+	}
+	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || strings.HasPrefix(path, "/storage/") {
+		return path
+	}
+	return "/storage/" + strings.TrimPrefix(path, "/")
+}
+
+func mapUserResponse(u database.User) UserResponse {
+	resp := UserResponse{
+		Id:       u.Id,
+		Username: u.Username,
+	}
+	if u.PhotoProfile != "" {
+		resp.PhotoProfile = &ImageURI{
+			Image: toImageURL(u.PhotoProfile),
+		}
+	}
+	return resp
+}
+
+func mapUsersResponse(users []database.User) []UserResponse {
+	out := make([]UserResponse, 0, len(users))
+	for _, u := range users {
+		out = append(out, mapUserResponse(u))
+	}
+	return out
+}
+
+func mapMessageResponse(m database.Message) MessageResponse {
+	resp := MessageResponse{
+		Id:        m.Id,
+		Message:   m.Message,
+		Timestamp: m.Timestamp,
+		Sender:    mapUserResponse(m.Sender),
+	}
+	if m.Media != "" {
+		resp.Media = []ImageURI{{Image: toImageURL(m.Media)}}
+	}
+	return resp
+}
+
+func mapMessagesResponse(messages []database.Message) []MessageResponse {
+	out := make([]MessageResponse, 0, len(messages))
+	for _, m := range messages {
+		out = append(out, mapMessageResponse(m))
+	}
+	return out
+}
+
+func mapPrivateConversationFromConversation(c database.Conversation) PrivateConversationResponse {
+	return PrivateConversationResponse{
+		Id:           c.Id,
+		Messages:     mapMessagesResponse(c.Messages),
+		Type:         c.Type,
+		Participants: mapUsersResponse(c.Participants),
+	}
+}
+
+func mapGroupConversationFromConversation(c database.Conversation) GroupConversationResponse {
+	resp := GroupConversationResponse{
+		Id:        c.Id,
+		Messages:  mapMessagesResponse(c.Messages),
+		Type:      c.Type,
+		GroupName: c.GroupName,
+		Members:   mapUsersResponse(c.Participants),
+	}
+	if c.GroupPhoto != "" {
+		resp.GroupPhoto = &ImageURI{
+			Image: toImageURL(c.GroupPhoto),
+		}
+	}
+	return resp
+}
+
+func mapPrivateConversationResponse(c database.PrivateConversation) PrivateConversationResponse {
+	return PrivateConversationResponse{
+		Id:           c.Id,
+		Messages:     mapMessagesResponse(c.Messages),
+		Type:         c.TypeC,
+		Participants: mapUsersResponse(c.Participants),
+	}
+}
+
+func mapGroupConversationResponse(c database.GroupConversation) GroupConversationResponse {
+	resp := GroupConversationResponse{
+		Id:        c.Id,
+		Messages:  mapMessagesResponse(c.Messages),
+		Type:      c.TypeC,
+		GroupName: c.GroupName,
+		Members:   mapUsersResponse(c.Participants),
+	}
+	if c.GroupPhoto != "" {
+		resp.GroupPhoto = &ImageURI{
+			Image: toImageURL(c.GroupPhoto),
+		}
+	}
+	return resp
+}
+
+func mapConversationPreviewResponse(c database.ConversationPreview) ConversationPreviewResponse {
+	resp := ConversationPreviewResponse{
+		Id:          c.Id,
+		LastMessage: c.LastMessage,
+		LastSender:  c.LastSender,
+		Name:        c.Name,
+		Timestamp:   c.Timestamp,
+	}
+	if c.ConversationPhoto != "" {
+		resp.ConversationPhoto = &ImageURI{
+			Image: toImageURL(c.ConversationPhoto),
+		}
+	}
+	return resp
+}
+
+func mapConversationsPreviewResponse(conversations []database.ConversationPreview) []ConversationPreviewResponse {
+	out := make([]ConversationPreviewResponse, 0, len(conversations))
+	for _, c := range conversations {
+		out = append(out, mapConversationPreviewResponse(c))
+	}
+	return out
+}
+
+func mapCommentResponse(c database.Comment) CommentResponse {
+	return CommentResponse{
+		Id: c.Id,
+		Emoticon: EmoticonResponse{
+			Emoji: c.Emoticon,
+		},
+		Message: c.Message,
+		User:    c.User,
+	}
+}
+
+func mapCommentsResponse(comments []database.Comment) []CommentResponse {
+	out := make([]CommentResponse, 0, len(comments))
+	for _, c := range comments {
+		out = append(out, mapCommentResponse(c))
+	}
+	return out
+}
+
+func mapForwardedMessageResponse(f database.ForwardedMessage) ForwardedMessageResponse {
+	return ForwardedMessageResponse{
+		MessageID:       f.MId,
+		ConversationIDs: f.CId,
+	}
+}

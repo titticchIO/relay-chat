@@ -3,6 +3,13 @@ package database
 import (
 	"database/sql"
 	"errors"
+	"io"
+	"mime/multipart"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/gofrs/uuid"
 )
 
 const (
@@ -332,6 +339,79 @@ func (db *appdbimpl) AddToGroup(authId int, cid int, userIds []int) (GroupConver
 			return GroupConversation{}, nil
 		}
 	}
+	var participants []User
+	rows, err := db.c.Query(queryGetParticipants, cid)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.Id, &u.Username, &u.PhotoProfile); err != nil {
+			return GroupConversation{}, err
+		}
+		participants = append(participants, u)
+	}
+	var gName, gphoto sql.NullString
+	query = `SELECT groupName, groupPhoto FROM conversations WHERE id = ?`
+	err = db.c.QueryRow(query, cid).Scan(&gName, &gphoto)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	gc := GroupConversation{
+		Id:           cid,
+		TypeC:        "group",
+		GroupName:    gName.String,
+		GroupPhoto:   gphoto.String,
+		Participants: participants,
+	}
+	return gc, nil
+}
+
+func (db *appdbimpl) SetGroupPhoto(authId int, cid int, file multipart.File, ext string) (GroupConversation, error) {
+	var exists int
+	memberQuery := `SELECT COUNT(*) FROM users_conversations
+	WHERE user = ? AND conversation = ?`
+	err := db.c.QueryRow(memberQuery, authId, cid).Scan(&exists)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	if exists == 0 {
+		return GroupConversation{}, errors.New("user is not a member of this group")
+	}
+	groupQuery := `SELECT COUNT(*) FROM conversations
+	WHERE id = ? AND type = "group"`
+	err = db.c.QueryRow(groupQuery, cid).Scan(&exists)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	if exists == 0 {
+		return GroupConversation{}, errors.New("this is not a group")
+	}
+
+	dir := filepath.Join("storage", "groups", strconv.Itoa(cid))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return GroupConversation{}, err
+	}
+	u, err := uuid.NewV4()
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	name := u.String() + ext
+	absPath := filepath.Join(dir, name)
+	dst, err := os.Create(absPath)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	defer dst.Close()
+	if _, err := io.Copy(dst, file); err != nil {
+		return GroupConversation{}, err
+	}
+	relPath := filepath.ToSlash(filepath.Join("groups", strconv.Itoa(cid), name))
+	query := "UPDATE conversations SET groupPhoto = ? WHERE id = ?"
+	_, err = db.c.Exec(query, relPath, cid)
+
 	var participants []User
 	rows, err := db.c.Query(queryGetParticipants, cid)
 	if err != nil {

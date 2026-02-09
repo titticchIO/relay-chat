@@ -14,14 +14,17 @@ func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
 		return
 	}
-	c, err := rt.db.GetMyConversations(id)
+	conversations, err := rt.db.GetMyConversations(id)
 	if err != nil {
 		// Gestione errore Database
 		http.Error(w, "Error fetching conversations: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	resp := conversationsListResponse{
+		Conversations: mapConversationsPreviewResponse(conversations),
+	}
 	w.Header().Set("Content-Type", "application/json")
-	if err = json.NewEncoder(w).Encode(c); err != nil {
+	if err = json.NewEncoder(w).Encode(resp); err != nil {
 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -51,29 +54,27 @@ func (rt *_router) newConversation(w http.ResponseWriter, r *http.Request, ps ht
 	}
 	switch newConv.Type {
 	case ConversationTypePrivate:
-		var newPriv privateConversation
-		newPriv, err = rt.db.NewPrivateConversation(id, newConv.UserIds[0])
+		newPriv, err := rt.db.NewPrivateConversation(id, newConv.UserIds[0])
 		if err != nil {
 			http.Error(w, "Error creating private conversation: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		if err = json.NewEncoder(w).Encode(newPriv); err != nil {
+		if err = json.NewEncoder(w).Encode(mapPrivateConversationResponse(newPriv)); err != nil {
 			http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 	case ConversationTypeGroup:
-		var newGroup groupConversation
-		newGroup, err = rt.db.NewGroupConversation(id, newConv.UserIds, newConv.GroupName, newConv.GroupPhoto)
+		newGroup, err := rt.db.NewGroupConversation(id, newConv.UserIds, newConv.GroupName, newConv.GroupPhoto)
 		if err != nil {
 			http.Error(w, "Error creating group conversation: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		if err = json.NewEncoder(w).Encode(newGroup); err != nil {
+		if err = json.NewEncoder(w).Encode(mapGroupConversationResponse(newGroup)); err != nil {
 			http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -89,14 +90,13 @@ func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprou
 	}
 	cidString := ps.ByName("conversationId")
 	cid, _ := strconv.Atoi(cidString)
-	var gc groupConversation
-	gc, err = rt.db.LeaveGroup(id, cid)
+	gc, err := rt.db.LeaveGroup(id, cid)
 	if err != nil {
 		http.Error(w, "Error leaving group: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err = json.NewEncoder(w).Encode(gc); err != nil {
+	if err = json.NewEncoder(w).Encode(mapGroupConversationResponse(gc)); err != nil {
 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -123,14 +123,13 @@ func (rt *_router) setGroupName(w http.ResponseWriter, r *http.Request, ps httpr
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	var gc groupConversation
-	gc, err = rt.db.SetGroupName(id, cid, input.Name)
+	gc, err := rt.db.SetGroupName(id, cid, input.Name)
 	if err != nil {
 		http.Error(w, "Error changing name of the group: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err = json.NewEncoder(w).Encode(gc); err != nil {
+	if err = json.NewEncoder(w).Encode(mapGroupConversationResponse(gc)); err != nil {
 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -155,14 +154,39 @@ func (rt *_router) addToGroup(w http.ResponseWriter, r *http.Request, ps httprou
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	}
-	var gc groupConversation
-	gc, err = rt.db.AddToGroup(id, cid, input.UserIds)
+	gc, err := rt.db.AddToGroup(id, cid, input.UserIds)
 	if err != nil {
 		http.Error(w, "Error adding members to the group: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err = json.NewEncoder(w).Encode(gc); err != nil {
+	if err = json.NewEncoder(w).Encode(mapGroupConversationResponse(gc)); err != nil {
+		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+}
+
+func (rt *_router) setGroupPhoto(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+	cidString := ps.ByName("conversationId")
+	cid, _ := strconv.Atoi(cidString)
+	file, _, ext, err := parseAndValidateMultipartImage(w, r, "photo", 5<<20)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+	gc, err := rt.db.SetGroupPhoto(id, cid, file, ext)
+	if err != nil {
+		http.Error(w, "Error setting group photo: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if err = json.NewEncoder(w).Encode(mapGroupConversationResponse(gc)); err != nil {
 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

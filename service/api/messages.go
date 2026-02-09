@@ -2,8 +2,12 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/titticchIO/relay-chat/service/database"
 	"github.com/julienschmidt/httprouter"
@@ -23,11 +27,10 @@ func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps ht
 		http.Error(w, "Error fetching conversation: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	isParticipant := false
-	for _, p := range c.Participants {
-		if p.Id == authId {
-			isParticipant = true
-		}
+	isParticipant, err := rt.db.IsUserInConversation(authId, c.Id)
+	if err != nil {
+		http.Error(w, "Error checking membership: "+err.Error(), http.StatusInternalServerError)
+		return
 	}
 	if !isParticipant {
 		http.Error(w, "Forbidden - You are not a participant of this conversation", http.StatusForbidden)
@@ -37,29 +40,22 @@ func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps ht
 	w.Header().Set("Content-Type", "application/json")
 	switch c.Type {
 	case ConversationTypePrivate:
-		var pc privateConversation
-		pc.Id = c.Id
-		pc.Messages = c.Messages
-		pc.TypeC = c.Type
-		pc.Participants = c.Participants
+		pc := mapPrivateConversationFromConversation(c)
 		if err = json.NewEncoder(w).Encode(pc); err != nil {
 			http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
 	case ConversationTypeGroup:
-		var gc groupConversation
-		gc.Id = c.Id
-		gc.Messages = c.Messages
-		gc.TypeC = c.Type
-		gc.GroupName = c.GroupName
-		gc.GroupPhoto = c.GroupPhoto
-		gc.Participants = c.Participants
+		gc := mapGroupConversationFromConversation(c)
 		if err = json.NewEncoder(w).Encode(gc); err != nil {
 			http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 
+	default:
+		http.Error(w, "Error fetching conversation: unsupported conversation type", http.StatusInternalServerError)
+		return
 	}
 }
 
@@ -70,19 +66,71 @@ func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httpro
 		return
 	}
 	cidString := ps.ByName("conversationId")
-	cid, _ := strconv.Atoi(cidString)
-	var mess messSent
-	err = json.NewDecoder(r.Body).Decode(&mess)
+	cid, err := strconv.Atoi(cidString)
 	if err != nil {
-		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+		http.Error(w, "Invalid conversationId", http.StatusBadRequest)
 		return
 	}
-	if err = mess.Validate(); err != nil {
-		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+	contentType := r.Header.Get("Content-Type")
+	if !strings.HasPrefix(contentType, "multipart/form-data") {
+		http.Error(w, "content type must be multipart/form-data", http.StatusBadRequest)
 		return
 	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	if err = r.ParseMultipartForm(10 << 20); err != nil {
+		http.Error(w, "invalid multipart payload or file too large", http.StatusBadRequest)
+		return
+	}
+
+	mess := sanitizeMessage(r.FormValue("message"))
+	var file multipart.File
+	var ext string
+	fileProvided := false
+
+	f, _, ferr := r.FormFile("photo")
+	switch {
+	case ferr == nil:
+		file = f
+		fileProvided = true
+		sniff := make([]byte, 512)
+		n, readErr := io.ReadFull(file, sniff)
+		if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+			file.Close()
+			http.Error(w, "cannot read uploaded file", http.StatusBadRequest)
+			return
+		}
+		detectedType := http.DetectContentType(sniff[:n])
+		var ok bool
+		ext, ok = allowedImageContentTypes[detectedType]
+		if !ok {
+			file.Close()
+			http.Error(w, "unsupported image format (must be JPEG, PNG, GIF, or WebP)", http.StatusBadRequest)
+			return
+		}
+		if _, err = file.Seek(0, io.SeekStart); err != nil {
+			file.Close()
+			http.Error(w, "cannot rewind uploaded file", http.StatusBadRequest)
+			return
+		}
+	case errors.Is(ferr, http.ErrMissingFile):
+		// photo opzionale
+	default:
+		http.Error(w, "invalid photo field", http.StatusBadRequest)
+		return
+	}
+
+	if mess == "" && !fileProvided {
+		http.Error(w, "at least one of message or media required", http.StatusBadRequest)
+		return
+	}
+
+	if fileProvided {
+		defer file.Close()
+	}
+
 	var m database.Message
-	m, err = rt.db.SendMessage(cid, mess.Message, mess.Media, id)
+	m, err = rt.db.SendMessage(cid, mess, file, ext, id)
 	if err != nil {
 		http.Error(w, "Error sending message: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -90,7 +138,7 @@ func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httpro
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 
-	if err = json.NewEncoder(w).Encode(m); err != nil {
+	if err = json.NewEncoder(w).Encode(mapMessageResponse(m)); err != nil {
 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -123,7 +171,7 @@ func (rt *_router) commentMessage(w http.ResponseWriter, r *http.Request, ps htt
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	if err = json.NewEncoder(w).Encode(comm); err != nil {
+	if err = json.NewEncoder(w).Encode(mapCommentResponse(comm)); err != nil {
 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -172,7 +220,7 @@ func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps htt
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	if err = json.NewEncoder(w).Encode(fm); err != nil {
+	if err = json.NewEncoder(w).Encode(mapForwardedMessageResponse(fm)); err != nil {
 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -194,6 +242,29 @@ func (rt *_router) deleteComment(w http.ResponseWriter, r *http.Request, ps http
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (rt *_router) seeReactions(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	id, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+	midString := ps.ByName("messageId")
+	mId, _ := strconv.Atoi(midString)
+	reactions, err2 := rt.db.SeeReactions(id, mId)
+	if err2 != nil {
+		http.Error(w, "Error gtting reactions: "+err2.Error(), http.StatusInternalServerError)
+		return
+	}
+	resp := commentsListResponse{
+		Comments: mapCommentsResponse(reactions),
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if err2 = json.NewEncoder(w).Encode(resp); err2 != nil {
+		http.Error(w, "Error encoding response: "+err2.Error(), http.StatusInternalServerError)
+		return
+	}
 }
 
 // func (rt *_router) replyMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {

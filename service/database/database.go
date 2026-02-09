@@ -4,20 +4,22 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"mime/multipart"
 )
 
 // AppDatabase is the high level interface for the DB
 type AppDatabase interface {
-	CreateUser(username string, photoProfile string) (int, error)
+	CreateUser(username string, file multipart.File, ext string) (User, error)
 	GetUsers() ([]User, error)
 	GetUsersByUsername(username string) ([]User, error)
 	GetConversation(id int) (Conversation, error)
-	SendMessage(cid int, mess string, media []string, authId int) (Message, error)
+	IsUserInConversation(authId int, conversationId int) (bool, error)
+	SendMessage(cid int, mess string, file multipart.File, ext string, authId int) (Message, error)
 	GetMyConversations(authId int) ([]ConversationPreview, error)
 	NewPrivateConversation(authId int, otherId int) (PrivateConversation, error)
 	NewGroupConversation(authId int, userIds []int, groupName string, groupPhoto string) (GroupConversation, error)
 	SetMyUserName(authId int, newUsername string) (User, error)
-	SetMyPhoto(authId int, photo string) (User, error)
+	SetMyPhoto(authId int, file multipart.File, ext string) (User, error)
 	LeaveGroup(authId int, cid int) (GroupConversation, error)
 	SetGroupName(authId int, cid int, newName string) (GroupConversation, error)
 	AddToGroup(authId int, cid int, userIds []int) (GroupConversation, error)
@@ -25,6 +27,8 @@ type AppDatabase interface {
 	DeleteMessage(authId int, mId int) error
 	ForwardMessage(authId int, mId int, cIds []int) (ForwardedMessage, error)
 	DeleteComment(authId int, commId int, mId int) error
+	SeeReactions(authId int, mId int) ([]Comment, error)
+	SetGroupPhoto(authId int, cid int, file multipart.File, ext string) (GroupConversation, error)
 	Ping() error
 }
 

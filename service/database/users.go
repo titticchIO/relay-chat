@@ -1,22 +1,42 @@
 package database
 
+import (
+	"io"
+	"mime/multipart"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/gofrs/uuid"
+)
+
 const (
 	QueryU = `SELECT id, username, photoProfile
 	FROM users WHERE id = ?`
 )
 
-func (db *appdbimpl) CreateUser(username string, photoProfile string) (int, error) {
-	res, err := db.c.Exec("INSERT INTO users (username, photoProfile) VALUES (?, ?)", username, photoProfile)
+func (db *appdbimpl) CreateUser(username string, file multipart.File, ext string) (User, error) {
+	res, err := db.c.Exec("INSERT INTO users (username, photoProfile) VALUES (?, ?)", username, "")
 	if err != nil {
-		return 0, err
+		return User{}, err
 	}
 
 	lastInsertID, err := res.LastInsertId()
 	if err != nil {
-		return 0, err
+		return User{}, err
 	}
 
-	return int(lastInsertID), nil
+	id := int(lastInsertID)
+	if file != nil {
+		return db.SetMyPhoto(id, file, ext)
+	}
+
+	var u User
+	err = db.c.QueryRow(QueryU, id).Scan(&u.Id, &u.Username, &u.PhotoProfile)
+	if err != nil {
+		return User{}, err
+	}
+	return u, nil
 }
 
 func (db *appdbimpl) GetUsers() ([]User, error) {
@@ -80,11 +100,31 @@ func (db *appdbimpl) SetMyUserName(authId int, newUsername string) (User, error)
 	return u, nil
 }
 
-func (db *appdbimpl) SetMyPhoto(authId int, photo string) (User, error) {
+func (db *appdbimpl) SetMyPhoto(authId int, file multipart.File, ext string) (User, error) {
+	dir := filepath.Join("storage", "users", strconv.Itoa(authId))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return User{}, err
+	}
+	uname, err := uuid.NewV4()
+	if err != nil {
+		return User{}, err
+	}
+	name := uname.String() + ext
+	absPath := filepath.Join(dir, name)
+	dst, err := os.Create(absPath)
+	if err != nil {
+		return User{}, err
+	}
+	defer dst.Close()
+	if _, err := io.Copy(dst, file); err != nil {
+		return User{}, err
+	}
+	relPath := filepath.ToSlash(filepath.Join("users", strconv.Itoa(authId), name))
+
 	query := `UPDATE users
 	SET photoProfile = ?
 	WHERE id = ?`
-	_, err := db.c.Exec(query, photo, authId)
+	_, err = db.c.Exec(query, relPath, authId)
 	if err != nil {
 		return User{}, err
 	}
