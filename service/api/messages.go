@@ -9,11 +9,17 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/titticchIO/relay-chat/service/api/reqcontext"
 	"github.com/titticchIO/relay-chat/service/database"
 	"github.com/julienschmidt/httprouter"
 )
 
-func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "getConversation").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "getConversation", r, rw.statusCode) }()
+
 	authId, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -59,7 +65,12 @@ func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps ht
 	}
 }
 
-func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "sendMessage").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "sendMessage", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -144,7 +155,12 @@ func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httpro
 	}
 }
 
-func (rt *_router) commentMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) commentMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "commentMessage").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "commentMessage", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -178,7 +194,12 @@ func (rt *_router) commentMessage(w http.ResponseWriter, r *http.Request, ps htt
 
 }
 
-func (rt *_router) deleteMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) deleteMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "deleteMessage").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "deleteMessage", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -194,7 +215,12 @@ func (rt *_router) deleteMessage(w http.ResponseWriter, r *http.Request, ps http
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "forwardMessage").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "forwardMessage", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -226,7 +252,12 @@ func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps htt
 	}
 }
 
-func (rt *_router) deleteComment(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) deleteComment(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "deleteComment").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "deleteComment", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -244,7 +275,12 @@ func (rt *_router) deleteComment(w http.ResponseWriter, r *http.Request, ps http
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (rt *_router) seeReactions(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) seeReactions(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "seeReactions").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "seeReactions", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -267,7 +303,12 @@ func (rt *_router) seeReactions(w http.ResponseWriter, r *http.Request, ps httpr
 	}
 }
 
-func (rt *_router) replyMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) replyMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "replyMessage").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "replyMessage", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)

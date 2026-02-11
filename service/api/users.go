@@ -79,7 +79,12 @@ import (
 // 	}
 // }
 
-func (rt *_router) doLogin(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) doLogin(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "doLogin").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "doLogin", r, rw.statusCode) }()
+
 	var input struct {
 		Username string `json:"username"`
 	}
@@ -105,7 +110,12 @@ func (rt *_router) doLogin(w http.ResponseWriter, r *http.Request, ps httprouter
 	}
 }
 
-func (rt *_router) getUsers(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) getUsers(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "getUsers").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "getUsers", r, rw.statusCode) }()
+
 	username := r.URL.Query().Get("username")
 	var users []database.User
 	var err error
@@ -131,7 +141,12 @@ func (rt *_router) getUsers(w http.ResponseWriter, r *http.Request, ps httproute
 
 }
 
-func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps httprouter.Params, _ reqcontext.RequestContext) {
+func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "setMyUserName").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "setMyUserName", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -162,7 +177,12 @@ func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps http
 	}
 }
 
-func (rt *_router) setMyPhoto(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) setMyPhoto(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "setMyPhoto").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "setMyPhoto", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)

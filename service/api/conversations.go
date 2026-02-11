@@ -5,10 +5,16 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/titticchIO/relay-chat/service/api/reqcontext"
 	"github.com/julienschmidt/httprouter"
 )
 
-func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "getMyConversations").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "getMyConversations", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -36,7 +42,12 @@ const (
 	ConversationTypeGroup   = "group"
 )
 
-func (rt *_router) newConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) newConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "newConversation").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "newConversation", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -82,7 +93,12 @@ func (rt *_router) newConversation(w http.ResponseWriter, r *http.Request, ps ht
 
 }
 
-func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "leaveGroup").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "leaveGroup", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -102,7 +118,12 @@ func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprou
 	}
 }
 
-func (rt *_router) setGroupName(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) setGroupName(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "setGroupName").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "setGroupName", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -135,7 +156,12 @@ func (rt *_router) setGroupName(w http.ResponseWriter, r *http.Request, ps httpr
 	}
 }
 
-func (rt *_router) addToGroup(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) addToGroup(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "addToGroup").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "addToGroup", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
@@ -166,7 +192,12 @@ func (rt *_router) addToGroup(w http.ResponseWriter, r *http.Request, ps httprou
 	}
 }
 
-func (rt *_router) setGroupPhoto(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+func (rt *_router) setGroupPhoto(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	ctx.Logger.WithField("handler", "setGroupPhoto").WithField("method", r.Method).WithField("path", r.URL.Path).Info("handling request")
+	rw := rt.trackHandlerResponse(w)
+	w = rw
+	defer func() { rt.logHandlerExit(ctx, "setGroupPhoto", r, rw.statusCode) }()
+
 	id, err := GetAuthenticatedId(r)
 	if err != nil {
 		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
