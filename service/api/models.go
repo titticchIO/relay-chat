@@ -1,12 +1,19 @@
 package api
 
 import (
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/titticchIO/relay-chat/service/database"
 )
+
+var imageBaseURL = strings.TrimRight(os.Getenv("API_PUBLIC_URL"), "/")
+
+func setImageBaseURL(base string) {
+	imageBaseURL = strings.TrimRight(strings.TrimSpace(base), "/")
+}
 
 type UserInput struct {
 	Username     string `json:"username"`
@@ -28,7 +35,7 @@ type usersListResponse struct {
 }
 
 type conversationsListResponse struct {
-	Conversations []ConversationPreviewResponse `json:"conversations"`
+	ConversationsPreview []ConversationPreviewResponse `json:"conversationsPreview"`
 }
 
 type NewConversation struct {
@@ -39,12 +46,12 @@ type NewConversation struct {
 }
 
 type MessageResponse struct {
-	Id         int          `json:"id"`
-	Message    string       `json:"message,omitempty"`
-	Media      []ImageURI   `json:"media,omitempty"`
-	Replied_to int          `json:"replied_to,omitempty"`
-	Timestamp  time.Time    `json:"timestamp"`
-	Sender     UserResponse `json:"sender"`
+	Id        int          `json:"id"`
+	Message   string       `json:"message,omitempty"`
+	Media     []ImageURI   `json:"media,omitempty"`
+	RepliedTo int          `json:"repliedTo,omitempty"`
+	Timestamp time.Time    `json:"timestamp"`
+	Sender    UserResponse `json:"sender"`
 }
 
 type PrivateConversationResponse struct {
@@ -73,15 +80,19 @@ type ConversationPreviewResponse struct {
 }
 
 type CommentResponse struct {
-	Id       int              `json:"id"`
-	Emoticon EmoticonResponse `json:"emoticon"`
-	Message  int              `json:"message"`
-	User     int              `json:"user"`
+	Id        int              `json:"id"`
+	Emoticon  EmoticonResponse `json:"emoticon"`
+	MessageID int              `json:"messageId"`
+	User      int              `json:"user"`
 }
 
-type ForwardedMessageResponse struct {
-	MessageID       int   `json:"messageId"`
-	ConversationIDs []int `json:"conversationIds"`
+type ForwardedMessageItemResponse struct {
+	ConversationID int `json:"conversationId"`
+	MessageID      int `json:"messageId"`
+}
+
+type forwardedMessagesResponse struct {
+	ForwardedMessages []ForwardedMessageItemResponse `json:"forwardedMessages"`
 }
 
 type EmoticonResponse struct {
@@ -101,10 +112,16 @@ func toImageURL(path string) string {
 	if path == "" {
 		return ""
 	}
-	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || strings.HasPrefix(path, "/storage/") {
+	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
 		return path
 	}
-	return "/storage/" + strings.TrimPrefix(path, "/")
+	if !strings.HasPrefix(path, "/storage/") {
+		path = "/storage/" + strings.TrimPrefix(path, "/")
+	}
+	if imageBaseURL == "" {
+		return path
+	}
+	return imageBaseURL + path
 }
 
 func mapUserResponse(u database.User) UserResponse {
@@ -130,11 +147,11 @@ func mapUsersResponse(users []database.User) []UserResponse {
 
 func mapMessageResponse(m database.Message) MessageResponse {
 	resp := MessageResponse{
-		Id:         m.Id,
-		Message:    m.Message,
-		Timestamp:  m.Timestamp,
-		Replied_to: m.Replied_to,
-		Sender:     mapUserResponse(m.Sender),
+		Id:        m.Id,
+		Message:   m.Message,
+		Timestamp: m.Timestamp,
+		RepliedTo: m.Replied_to,
+		Sender:    mapUserResponse(m.Sender),
 	}
 	if m.Media != "" {
 		resp.Media = []ImageURI{{Image: toImageURL(m.Media)}}
@@ -230,8 +247,8 @@ func mapCommentResponse(c database.Comment) CommentResponse {
 		Emoticon: EmoticonResponse{
 			Emoji: c.Emoticon,
 		},
-		Message: c.Message,
-		User:    c.User,
+		MessageID: c.Message,
+		User:      c.User,
 	}
 }
 
@@ -250,9 +267,15 @@ func mapLoginResponse(u database.User) LoginResponse {
 	}
 }
 
-func mapForwardedMessageResponse(f database.ForwardedMessage) ForwardedMessageResponse {
-	return ForwardedMessageResponse{
-		MessageID:       f.MId,
-		ConversationIDs: f.CId,
+func mapForwardedMessageResponse(f database.ForwardedMessage) forwardedMessagesResponse {
+	out := make([]ForwardedMessageItemResponse, 0, len(f.Items))
+	for _, item := range f.Items {
+		out = append(out, ForwardedMessageItemResponse{
+			ConversationID: item.ConversationID,
+			MessageID:      item.MessageID,
+		})
+	}
+	return forwardedMessagesResponse{
+		ForwardedMessages: out,
 	}
 }

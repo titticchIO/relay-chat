@@ -51,6 +51,9 @@ type Config struct {
 
 	// Database is the instance of database.AppDatabase where data are saved
 	Database database.AppDatabase
+
+	// PublicBaseURL is the externally reachable base URL used to build absolute media URLs.
+	PublicBaseURL string
 }
 
 // Router is the package API interface representing an API handler builder
@@ -71,6 +74,7 @@ func New(cfg Config) (Router, error) {
 	if cfg.Database == nil {
 		return nil, errors.New("database is required")
 	}
+	setImageBaseURL(cfg.PublicBaseURL)
 
 	// Create a new router where we will register HTTP endpoints. The server will pass requests to this router to be
 	// handled.

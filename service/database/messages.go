@@ -288,16 +288,24 @@ func (db *appdbimpl) ForwardMessage(authId int, mId int, cIds []int) (ForwardedM
 	queryIns := `INSERT INTO messages(message, media, conversation, user)
     VALUES (?, ?, ?, ?)`
 
+	forwarded := ForwardedMessage{
+		Items: make([]ForwardedMessageItem, 0, len(cIds)),
+	}
 	for _, cId := range cIds {
-		_, err = db.c.Exec(queryIns, message, media, cId, authId)
+		res, err := db.c.Exec(queryIns, message, media, cId, authId)
 		if err != nil {
 			return ForwardedMessage{}, err
 		}
+		lastInsertID, err := res.LastInsertId()
+		if err != nil {
+			return ForwardedMessage{}, err
+		}
+		forwarded.Items = append(forwarded.Items, ForwardedMessageItem{
+			ConversationID: cId,
+			MessageID:      int(lastInsertID),
+		})
 	}
-	var mf ForwardedMessage
-	mf.MId = mId
-	mf.CId = cIds
-	return mf, nil
+	return forwarded, nil
 
 }
 

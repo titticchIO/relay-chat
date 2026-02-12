@@ -27,7 +27,7 @@ func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps
 		return
 	}
 	resp := conversationsListResponse{
-		Conversations: mapConversationsPreviewResponse(conversations),
+		ConversationsPreview: mapConversationsPreviewResponse(conversations),
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if err = json.NewEncoder(w).Encode(resp); err != nil {

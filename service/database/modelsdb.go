@@ -62,6 +62,10 @@ type Comment struct {
 }
 
 type ForwardedMessage struct {
-	MId int
-	CId []int
+	Items []ForwardedMessageItem
+}
+
+type ForwardedMessageItem struct {
+	ConversationID int
+	MessageID      int
 }

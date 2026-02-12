@@ -1,0 +1,22 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&display=swap');
+
+:root {
+    /* Typography */
+    --font-family-base: 'Nunito', sans-serif;
+
+    /* Core palette */
+    --color-surface-page: #e9d7ef;
+    --color-primary: #6a1b9a;
+    --color-primary-hover: #4a148c;
+    --color-accent: #5b1a87;
+    --color-border-soft: #b184c6;
+    --color-text-on-primary: #ffffff;
+    --color-surface-hover: #dcc0e7;
+    --color-text-strong: #3b0f5f;
+
+
+    --color-error: #b42318;
+    --color-error-bg: #fff1f2;
+    --color-error-border: #fda4af;
+
+}
