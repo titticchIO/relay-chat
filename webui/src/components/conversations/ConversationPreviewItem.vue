@@ -34,10 +34,12 @@ const formattedTimestamp = computed(() => {
         year: "2-digit"
     }).format(date)
 })
+
+const emit = defineEmits(["select"])
 </script>
 
 <template>
-    <button class="convbutton">
+    <button class="convbutton" @click="emit('select', conversation.id)">
         <img class="avatar" :src="conversation.conversationPhoto?.image" />
         <div class="convcontent">
             <div class="top">

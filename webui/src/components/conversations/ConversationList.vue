@@ -5,6 +5,8 @@ const props = defineProps({
     items: { type: Array, default: () => [] },
     loading: { type: Boolean, default: false }
 })
+
+const emit = defineEmits(["select"])
 </script>
 
 <template>
@@ -12,7 +14,7 @@ const props = defineProps({
         <aside class="barralaterale">
             <ul>
                 <li v-for="c in items" :key=c.id class="conv">
-                    <ConversationPreviewItem :conversation="c" />
+                    <ConversationPreviewItem :conversation="c" @select="emit('select', $event)" />
                 </li>
             </ul>
         </aside>

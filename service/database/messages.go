@@ -128,10 +128,20 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 
 	for rows.Next() { // scorre tutti i messaggi della conversazione
 		var m Message
+		var messageString sql.NullString
 		var mediaString sql.NullString
-		err2 := rows.Scan(&m.Id, &m.Message, &mediaString, &m.Timestamp, &m.Replied_to)
+		var repliedTo sql.NullInt64
+		err2 := rows.Scan(&m.Id, &messageString, &mediaString, &m.Timestamp, &repliedTo)
 		if err2 != nil {
-			return Conversation{}, err
+			return Conversation{}, err2
+		}
+		if messageString.Valid {
+			m.Message = messageString.String
+		} else {
+			m.Message = ""
+		}
+		if repliedTo.Valid {
+			m.Replied_to = int(repliedTo.Int64)
 		}
 
 		if mediaString.Valid && mediaString.String != "" {
@@ -147,7 +157,7 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 		WHERE m.id = ?`
 		err3 := db.c.QueryRow(queryU, m.Id).Scan(&u.Id, &u.Username, &u.PhotoProfile)
 		if err3 != nil {
-			return Conversation{}, err
+			return Conversation{}, err3
 		}
 		m.Sender = u
 		ms = append(ms, m)
@@ -165,14 +175,14 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 	WHERE uc.conversation = ?`
 	rowsP, errP := db.c.Query(queryPart, c.Id)
 	if errP != nil {
-		return Conversation{}, err
+		return Conversation{}, errP
 	}
 	defer rowsP.Close()
 	for rowsP.Next() {
 		var participant User
 		err2P := rowsP.Scan(&participant.Id, &participant.Username, &participant.PhotoProfile)
 		if err2P != nil {
-			return Conversation{}, err
+			return Conversation{}, err2P
 		}
 		participants = append(participants, participant)
 	}
