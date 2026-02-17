@@ -43,7 +43,7 @@ const emit = defineEmits(["select"])
         <img class="avatar" :src="conversation.conversationPhoto?.image" />
         <div class="convcontent">
             <div class="top">
-                <span class="name">{{ conversation.name }}</span>
+                <span class="name">{{ conversation.name || conversation.groupName || "Conversazione" }}</span>
                 <span class="time">{{ formattedTimestamp }}</span>
             </div>
             <p class="bottom">{{ conversation.lastSender + ": " + conversation.lastMessage }}</p>

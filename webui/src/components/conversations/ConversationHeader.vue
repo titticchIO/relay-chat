@@ -1,10 +1,17 @@
 <script setup>
 import { computed } from 'vue';
+import editButton from '../../assets/edit-button.svg';
 
 const props = defineProps({
     conversation: { type: Object, default: null },
     currentUserId: { type: Number, default: 0 }
 });
+
+const emit = defineEmits(["edit-group"]);
+function editGroup() {
+    if (!props.conversation) return;
+    emit("edit-group", props.conversation);
+}
 
 const conversationName = computed(() => {
     if (props.conversation?.type === "group") {
@@ -35,6 +42,16 @@ const conversationAvatar = computed(() => {
         <div class="meta">
             <p class="title">{{ conversationName }}</p>
         </div>
+        <div v-if="conversation?.type === 'group'" class="edit-anchor">
+            <button
+                type="button"
+                class="edit-button"
+                aria-label="Gestisci gruppo"
+                @click="editGroup"
+            >
+                <img :src="editButton" class="edit-button-icon" alt="" />
+            </button>
+        </div>
     </div>
 
 </template>
@@ -60,7 +77,14 @@ const conversationAvatar = computed(() => {
 }
 
 .meta {
+    flex: 1;
     min-width: 0;
+}
+
+.edit-anchor {
+    position: relative;
+    margin-left: auto;
+    flex-shrink: 0;
 }
 
 .title {
@@ -71,5 +95,34 @@ const conversationAvatar = computed(() => {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.edit-button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--color-border-soft);
+    border-radius: 10px;
+    background: var(--color-surface-page);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.edit-button:hover {
+    background: var(--color-surface-hover);
+}
+
+.edit-button:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+}
+
+.edit-button-icon {
+    width: 16px;
+    height: 16px;
+    display: block;
 }
 </style>

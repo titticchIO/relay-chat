@@ -12,7 +12,7 @@ async function doLogin() {
             username: username.value,
         });
         token.value = res.data.token;
-        localStorage.setItem("token", token.value);
+        sessionStorage.setItem("token", token.value);
         await router.push("/me/conversations")
     } catch (err) {
         const data = err.response?.data;

@@ -1,23 +1,34 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import MessageList from '../messages/MessageList.vue';
 import ConversationHeader from './ConversationHeader.vue';
 import MessageComposer from '../messages/MessageComposer.vue';
+import GroupManagement from './GroupManagement.vue';
 
 const props = defineProps({
     conversation: { type: Object, default: null },
     loading: { type: Boolean, default: false }
 });
 
-const emit = defineEmits(["send-message"]);
+const emit = defineEmits(["send-message", "group-renamed"]);
 
-const currentUserId = computed(() => Number(localStorage.getItem('token') || 0));
+const currentUserId = computed(() => Number(sessionStorage.getItem('token') || 0));
 const replyTarget = ref(null);
+const panelBodyRef = ref(null);
+const showGroupManagement = ref(false);
+
+async function scrollToBottom() {
+    await nextTick();
+    if (!panelBodyRef.value) return;
+    panelBodyRef.value.scrollTop = panelBodyRef.value.scrollHeight;
+}
 
 watch(
     () => props.conversation?.id,
-    () => {
+    async () => {
         replyTarget.value = null;
+        showGroupManagement.value = false;
+        await scrollToBottom();
     }
 );
 
@@ -40,6 +51,25 @@ function handleSendMessage(payload) {
     });
     replyTarget.value = null;
 }
+
+function toggleGroupManagement() {
+    showGroupManagement.value = !showGroupManagement.value;
+}
+
+function handleGroupRenamed(groupName) {
+    if (!props.conversation) return;
+    props.conversation.groupName = groupName;
+    emit("group-renamed", {
+        conversationId: props.conversation.id,
+        groupName
+    });
+}
+
+function handleMembersAdded(members) {
+    if (!props.conversation || !Array.isArray(members)) return;
+    props.conversation.members = members;
+    props.conversation.participants = members;
+}
 </script>
 
 <template>
@@ -47,20 +77,23 @@ function handleSendMessage(payload) {
         <p v-if="!conversation" class="empty-state">Seleziona una conversazione</p>
         <template v-else>
             <div class="panel-header">
-                <ConversationHeader :conversation="conversation" :current-user-id="currentUserId" />
+                <ConversationHeader :conversation="conversation" :current-user-id="currentUserId"
+                    @edit-group="toggleGroupManagement" />
             </div>
-            <div class="panel-body">
+            <div v-if="showGroupManagement" class="group-management-slot">
+                <GroupManagement
+                    :conversation="conversation"
+                    @renamed="handleGroupRenamed"
+                    @members-added="handleMembersAdded"
+                />
+            </div>
+            <div ref="panelBodyRef" class="panel-body">
                 <MessageList :conversation="conversation" :conversation-type="conversation.type"
-                    :current-user-id="currentUserId"
-                    @reply="handleReply" />
+                    :current-user-id="currentUserId" @reply="handleReply" />
             </div>
             <div class="panel_bottom">
-                <MessageComposer
-                    :conversation="conversation"
-                    :reply-to="replyTarget"
-                    @send-message="handleSendMessage"
-                    @cancel-reply="clearReply"
-                />
+                <MessageComposer :conversation="conversation" :reply-to="replyTarget" @send-message="handleSendMessage"
+                    @cancel-reply="clearReply" />
             </div>
         </template>
     </section>
@@ -81,6 +114,13 @@ function handleSendMessage(payload) {
 .panel-header {
     flex: 0 0 auto;
     background-color: white;
+}
+
+.group-management-slot {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: flex-end;
+    padding: 6px 14px 0;
 }
 
 .panel-body {

@@ -63,7 +63,7 @@ paths:
           $ref: "#/components/responses/InternalServerError"
 
   /me/profile_photo:    
-    put:            #FATTO NEL BACK-END
+    put:            
       tags: [Users]
       operationId: setMyPhoto
       summary: Changes the profile photo
@@ -107,7 +107,7 @@ paths:
           $ref: "#/components/responses/InternalServerError"
 
   /me/conversations:     
-    get: #FATTA NEL BACKEND
+    get: 
       tags: [Conversations]
       operationId: getMyConversations
       summary: return all the conversations
@@ -168,7 +168,7 @@ paths:
   /me/conversations/{conversationId}/messages:    
     parameters:
       - $ref: "#/components/parameters/ConversationId"
-    get: #fatto nel back-end
+    get: 
       tags: [Messages]
       operationId: getConversation
       summary: Return all the messages from the single conversation   
@@ -190,7 +190,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         '500':
           $ref: "#/components/responses/InternalServerError"
-    post:   #fatto nel back-end
+    post:   
       tags: [Messages]
       operationId: sendMessage
       summary: Send a message
@@ -223,17 +223,6 @@ paths:
   /me/messages/{messageId}:  
     parameters:
       - $ref: "#/components/parameters/MessageId"
-    # get:       #non so se serve
-    #   operationId: getMessage
-    #   summary: Return the single message
-    #   description: It returns the single message with text and/or media, timestamp and sender
-    #   responses:
-    #     '200':
-    #       description: message returned
-    #       content:
-    #         application/json:
-    #           schema:
-    #             $ref: "#/components/schemas/Message"
     delete:  
       tags: [Messages]
       operationId: deleteMessage
@@ -326,7 +315,7 @@ paths:
   /me/messages/{messageId}/reply:
     parameters:  
       - $ref: "#/components/parameters/MessageId"
-    post:
+    post: 
 
       tags: [Messages]
       operationId: replyMessage

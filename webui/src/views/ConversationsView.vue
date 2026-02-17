@@ -13,7 +13,7 @@ async function fetchConversations() {
     loadingList.value = true
     error.value = ""
     try {
-        const token = localStorage.getItem("token")
+        const token = sessionStorage.getItem("token")
         const res = await axios.get("/me/conversations", {
             headers: {
                 Authorization: `Bearer ${token}`
@@ -34,7 +34,7 @@ async function getConversation(conversationId) {
     loadingList.value = true
     error.value = ""
     try {
-        const token = localStorage.getItem("token")
+        const token = sessionStorage.getItem("token")
         const res = await axios.get(`/me/conversations/${conversationId}/messages`, {
             headers: {
                 Authorization: `Bearer ${token}`
@@ -59,7 +59,7 @@ async function sendMessage(payload) {
     if (!conversationId || (!text && !photo)) return
 
     try {
-        const token = localStorage.getItem("token")
+        const token = sessionStorage.getItem("token")
         const formData = new FormData()
         if (text) {
             formData.append("message", text)
@@ -99,13 +99,34 @@ async function sendMessage(payload) {
     }
 }
 
+function handleGroupRenamed(payload) {
+    const conversationId = payload?.conversationId
+    const groupName = payload?.groupName?.trim()
+    if (!conversationId || !groupName) return
+
+    if (selectedConv.value?.id === conversationId) {
+        selectedConv.value.groupName = groupName
+    }
+
+    const preview = conversations.value.find((c) => c.id === conversationId)
+    if (preview) {
+        preview.name = groupName
+        preview.groupName = groupName
+    }
+}
+
 onMounted(fetchConversations)
 </script>
 
 <template>
     <div class="layout">
         <ConversationList :items="conversations" :loading="loadingList" @select="getConversation" />
-        <ConversationPanel :conversation="selectedConv" :loading="loadingList" @send-message="sendMessage" />
+        <ConversationPanel
+            :conversation="selectedConv"
+            :loading="loadingList"
+            @send-message="sendMessage"
+            @group-renamed="handleGroupRenamed"
+        />
     </div>
 </template>
 
