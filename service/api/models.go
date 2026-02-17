@@ -46,12 +46,19 @@ type NewConversation struct {
 }
 
 type MessageResponse struct {
-	Id        int          `json:"id"`
-	Message   string       `json:"message,omitempty"`
-	Media     []ImageURI   `json:"media,omitempty"`
-	RepliedTo int          `json:"repliedTo,omitempty"`
-	Timestamp time.Time    `json:"timestamp"`
-	Sender    UserResponse `json:"sender"`
+	Id        int                   `json:"id"`
+	Message   string                `json:"message,omitempty"`
+	Media     []ImageURI            `json:"media,omitempty"`
+	Reply     *ReplyPreviewResponse `json:"reply,omitempty"`
+	Timestamp time.Time             `json:"timestamp"`
+	Sender    UserResponse          `json:"sender"`
+}
+
+type ReplyPreviewResponse struct {
+	Id      int           `json:"id"`
+	Message string        `json:"message,omitempty"`
+	Media   []ImageURI    `json:"media,omitempty"`
+	Sender  *UserResponse `json:"sender,omitempty"`
 }
 
 type PrivateConversationResponse struct {
@@ -145,12 +152,35 @@ func mapUsersResponse(users []database.User) []UserResponse {
 	return out
 }
 
-func mapMessageResponse(m database.Message) MessageResponse {
+func mapReplyPreviewResponse(replyID int, messagesByID map[int]database.Message) *ReplyPreviewResponse {
+	if replyID == 0 {
+		return nil
+	}
+
+	preview := &ReplyPreviewResponse{
+		Id: replyID,
+	}
+
+	repliedMessage, ok := messagesByID[replyID]
+	if !ok {
+		return preview
+	}
+
+	preview.Message = repliedMessage.Message
+	if repliedMessage.Media != "" {
+		preview.Media = []ImageURI{{Image: toImageURL(repliedMessage.Media)}}
+	}
+	sender := mapUserResponse(repliedMessage.Sender)
+	preview.Sender = &sender
+	return preview
+}
+
+func mapMessageResponseWithReplyLookup(m database.Message, messagesByID map[int]database.Message) MessageResponse {
 	resp := MessageResponse{
 		Id:        m.Id,
 		Message:   m.Message,
 		Timestamp: m.Timestamp,
-		RepliedTo: m.Replied_to,
+		Reply:     mapReplyPreviewResponse(m.Replied_to, messagesByID),
 		Sender:    mapUserResponse(m.Sender),
 	}
 	if m.Media != "" {
@@ -159,10 +189,19 @@ func mapMessageResponse(m database.Message) MessageResponse {
 	return resp
 }
 
+func mapMessageResponse(m database.Message) MessageResponse {
+	return mapMessageResponseWithReplyLookup(m, map[int]database.Message{})
+}
+
 func mapMessagesResponse(messages []database.Message) []MessageResponse {
+	messagesByID := make(map[int]database.Message, len(messages))
+	for _, m := range messages {
+		messagesByID[m.Id] = m
+	}
+
 	out := make([]MessageResponse, 0, len(messages))
 	for _, m := range messages {
-		out = append(out, mapMessageResponse(m))
+		out = append(out, mapMessageResponseWithReplyLookup(m, messagesByID))
 	}
 	return out
 }

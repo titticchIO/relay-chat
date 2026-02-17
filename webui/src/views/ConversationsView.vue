@@ -50,13 +50,62 @@ async function getConversation(conversationId) {
     }
 }
 
+async function sendMessage(payload) {
+    const conversationId = payload?.conversationId
+    const text = payload?.message?.trim()
+    const photo = payload?.photo ?? null
+    const replyTo = payload?.replyTo ?? null
+    const replyMessage = payload?.replyMessage ?? null
+    if (!conversationId || (!text && !photo)) return
+
+    try {
+        const token = localStorage.getItem("token")
+        const formData = new FormData()
+        if (text) {
+            formData.append("message", text)
+        }
+        if (photo) {
+            formData.append("photo", photo)
+        }
+        const endpoint = replyTo
+            ? `/me/messages/${replyTo}/reply`
+            : `/me/conversations/${conversationId}/messages`
+        const res = await axios.post(endpoint, formData, {
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        })
+
+        const normalizedMessage = { ...res.data }
+        if (replyTo && replyMessage) {
+            const currentReply = normalizedMessage.reply || {}
+            normalizedMessage.reply = {
+                id: currentReply.id ?? replyTo,
+                message: currentReply.message || replyMessage.message,
+                media: currentReply.media?.length ? currentReply.media : replyMessage.media,
+                sender: currentReply.sender || replyMessage.sender
+            }
+        }
+
+        if (selectedConv.value?.id === conversationId) {
+            if (!Array.isArray(selectedConv.value.messages)) {
+                selectedConv.value.messages = []
+            }
+            selectedConv.value.messages.push(normalizedMessage)
+        }
+    }
+    catch (err) {
+
+    }
+}
+
 onMounted(fetchConversations)
 </script>
 
 <template>
     <div class="layout">
         <ConversationList :items="conversations" :loading="loadingList" @select="getConversation" />
-        <ConversationPanel :conversation="selectedConv" :loading="loadingList" />
+        <ConversationPanel :conversation="selectedConv" :loading="loadingList" @send-message="sendMessage" />
     </div>
 </template>
 

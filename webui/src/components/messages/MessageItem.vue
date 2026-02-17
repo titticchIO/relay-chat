@@ -3,12 +3,60 @@ import { computed } from 'vue';
 
 const props = defineProps({
     message: { type: Object, required: true },
+    repliedMessage: { type: Object, default: null },
     conversationType: { type: String, default: "private" },
     currentUserId: { type: Number, default: 0 }
 });
+const emit = defineEmits(["reply"]);
 
 const isMine = computed(() => props.message?.sender?.id === props.currentUserId);
 const showSender = computed(() => props.conversationType === 'group' && !isMine.value);
+const replyData = computed(() => {
+    if (props.message?.reply) {
+        const baseReply = props.message.reply;
+        if (props.repliedMessage) {
+            return {
+                id: baseReply.id ?? props.repliedMessage.id,
+                message: baseReply.message || props.repliedMessage.message,
+                media: baseReply.media?.length ? baseReply.media : props.repliedMessage.media,
+                sender: baseReply.sender || props.repliedMessage.sender
+            };
+        }
+        return baseReply;
+    }
+
+    if (props.message?.repliedTo) {
+        if (props.repliedMessage) {
+            return {
+                id: props.repliedMessage.id,
+                message: props.repliedMessage.message,
+                media: props.repliedMessage.media,
+                sender: props.repliedMessage.sender
+            };
+        }
+        return { id: props.message.repliedTo };
+    }
+
+    return null;
+});
+const replyPreviewText = computed(() => {
+    const reply = replyData.value;
+    if (!reply) return '';
+    const hasMedia = Boolean(reply.media?.length);
+    if (reply.message) {
+        return hasMedia ? `📷 ${reply.message}` : reply.message;
+    }
+    if (hasMedia) return '📷 Media allegata';
+    return 'Messaggio non disponibile';
+});
+const replyAuthor = computed(() => {
+    const reply = replyData.value;
+    if (!reply) return '';
+    if (reply.sender?.username) return reply.sender.username;
+    if (reply.id) return `Messaggio #${reply.id}`;
+    return 'Messaggio originale';
+});
+const hasMessageText = computed(() => Boolean(props.message?.message?.trim()));
 const formattedTimestamp = computed(() => {
     const raw = props.message?.timestamp;
     if (!raw) return '';
@@ -21,6 +69,10 @@ const formattedTimestamp = computed(() => {
         minute: '2-digit'
     }).format(date);
 });
+
+function selectReply() {
+    emit("reply", props.message);
+}
 </script>
 
 <template>
@@ -30,8 +82,30 @@ const formattedTimestamp = computed(() => {
 
         <div class="bubble">
             <p v-if="showSender" class="sender">{{ props.message.sender?.username }}</p>
+            <div v-if="replyData" class="reply-preview">
+                <p class="reply-author">{{ replyAuthor }}</p>
+                <p class="reply-text">{{ replyPreviewText }}</p>
+            </div>
             <p class="text">{{ props.message.message }}</p>
-            <p v-if="formattedTimestamp" class="timestamp">{{ formattedTimestamp }}</p>
+            <img
+                v-if="props.message.media?.length"
+                class="message-media"
+                :class="{ 'no-text': !hasMessageText }"
+                :src="props.message.media[0].image"
+                alt="Media allegata"
+            />
+            <div class="meta-row">
+                <button
+                    type="button"
+                    class="reply-action"
+                    aria-label="Rispondi al messaggio"
+                    title="Rispondi"
+                    @click="selectReply"
+                >
+                    ↩
+                </button>
+                <p v-if="formattedTimestamp" class="timestamp">{{ formattedTimestamp }}</p>
+            </div>
         </div>
     </div>
 </template>
@@ -65,6 +139,7 @@ const formattedTimestamp = computed(() => {
 
 .bubble {
     position: relative;
+    width: fit-content;
     max-width: 78%;
     padding: 9px 12px;
     border-radius: 14px;
@@ -100,8 +175,76 @@ const formattedTimestamp = computed(() => {
     margin: 0;
 }
 
+.reply-preview {
+    margin: 0 0 6px;
+    padding: 6px 8px;
+    border-left: 3px solid currentColor;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.msg-row.other .reply-preview {
+    background: rgba(0, 0, 0, 0.06);
+}
+
+.reply-author {
+    margin: 0;
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+.reply-text {
+    margin: 2px 0 0;
+    font-size: 0.72rem;
+    opacity: 0.9;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.message-media {
+    display: block;
+    width: auto;
+    max-width: min(100%, 170px);
+    max-height: 170px;
+    height: auto;
+    margin: 6px auto 0;
+    border-radius: 10px;
+    object-fit: contain;
+    border: 1px solid var(--color-border-soft);
+}
+
+.message-media.no-text {
+    margin-top: 0;
+}
+
+.meta-row {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.reply-action {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    opacity: 0.8;
+    font-size: 0.75rem;
+    line-height: 1;
+    padding: 0;
+    cursor: pointer;
+}
+
+.reply-action:hover {
+    opacity: 1;
+}
+
 .timestamp {
-    margin: 4px 0 0;
+    margin: 0;
     font-size: 0.6rem;
     text-align: right;
     line-height: 1;

@@ -194,6 +194,38 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 	return c, nil
 }
 
+func (db *appdbimpl) GetMessageByID(id int) (Message, error) {
+	var m Message
+	var messageString, mediaString sql.NullString
+	var repliedTo sql.NullInt64
+	var senderID int
+
+	query := `SELECT id, message, media, created_at, replied_to, user
+	FROM messages WHERE id = ?`
+	err := db.c.QueryRow(query, id).Scan(&m.Id, &messageString, &mediaString, &m.Timestamp, &repliedTo, &senderID)
+	if err != nil {
+		return Message{}, err
+	}
+	if messageString.Valid {
+		m.Message = messageString.String
+	}
+	if mediaString.Valid {
+		m.Media = mediaString.String
+	}
+	if repliedTo.Valid {
+		m.Replied_to = int(repliedTo.Int64)
+	}
+
+	queryU := `SELECT id, username, photoProfile
+	FROM users WHERE id = ?`
+	err = db.c.QueryRow(queryU, senderID).Scan(&m.Sender.Id, &m.Sender.Username, &m.Sender.PhotoProfile)
+	if err != nil {
+		return Message{}, err
+	}
+
+	return m, nil
+}
+
 func (db *appdbimpl) IsUserInConversation(authId int, conversationId int) (bool, error) {
 	var count int
 	if err := db.c.QueryRow(queryCountUserConversationMembership, authId, conversationId).Scan(&count); err != nil {

@@ -383,7 +383,17 @@ func (rt *_router) replyMessage(w http.ResponseWriter, r *http.Request, ps httpr
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 
-	if err = json.NewEncoder(w).Encode(mapMessageResponse(m)); err != nil {
+	replyLookup := map[int]database.Message{}
+	if m.Replied_to != 0 {
+		repliedMsg, rerr := rt.db.GetMessageByID(m.Replied_to)
+		if rerr != nil {
+			http.Error(w, "Error loading replied message: "+rerr.Error(), http.StatusInternalServerError)
+			return
+		}
+		replyLookup[repliedMsg.Id] = repliedMsg
+	}
+
+	if err = json.NewEncoder(w).Encode(mapMessageResponseWithReplyLookup(m, replyLookup)); err != nil {
 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -869,6 +869,32 @@ components:
       additionalProperties: false
       minProperties: 1
 
+    ReplyPreview:
+      title: ReplyPreview
+      description: Lightweight preview of the replied message
+      type: object
+      properties:
+        id:
+          type: integer
+          description: id of the replied message
+        message:
+          type: string
+          description: Text preview of the replied message
+          minLength: 1
+          maxLength: 5000
+          pattern: '^.*$'
+        media:
+          type: array
+          minItems: 0
+          maxItems: 1
+          items:
+            $ref: "#/components/schemas/ImageUri"
+          description: Optional media preview of the replied message
+        sender:
+          $ref: "#/components/schemas/UserInfo"
+      required: [id]
+      additionalProperties: false
+
     Message:
       title: Message
       description: Represents a message in a conversation
@@ -891,9 +917,8 @@ components:
           items: 
             $ref: "#/components/schemas/ImageUri"
           description: File allegati 
-        repliedTo:
-          type: integer
-          description: ID of the message being replied to
+        reply:
+          $ref: "#/components/schemas/ReplyPreview"
         timestamp:
           type: string
           format: date-time
