@@ -115,6 +115,31 @@ function handleGroupRenamed(payload) {
     }
 }
 
+function handleGroupPhotoUpdated(payload) {
+    const conversationId = payload?.conversationId
+    if (!conversationId) return
+
+    const groupPhoto = payload?.groupPhoto || null
+    if (selectedConv.value?.id === conversationId) {
+        selectedConv.value.groupPhoto = groupPhoto
+    }
+
+    const preview = conversations.value.find((c) => c.id === conversationId)
+    if (preview) {
+        preview.conversationPhoto = groupPhoto
+    }
+}
+
+function handleGroupLeft(payload) {
+    const conversationId = payload?.conversationId
+    if (!conversationId) return
+
+    conversations.value = conversations.value.filter((c) => c.id !== conversationId)
+    if (selectedConv.value?.id === conversationId) {
+        selectedConv.value = null
+    }
+}
+
 onMounted(fetchConversations)
 </script>
 
@@ -126,6 +151,8 @@ onMounted(fetchConversations)
             :loading="loadingList"
             @send-message="sendMessage"
             @group-renamed="handleGroupRenamed"
+            @group-photo-updated="handleGroupPhotoUpdated"
+            @group-left="handleGroupLeft"
         />
     </div>
 </template>

@@ -495,7 +495,7 @@ paths:
   /me/conversations/{conversationId}/group_photo:   
     parameters:
       - $ref: "#/components/parameters/ConversationId"
-    put:
+    put:   
       tags: [Conversations]
       operationId: setGroupPhoto
       summary: set the photo of the group
@@ -545,7 +545,7 @@ paths:
   /me/conversations/{conversationId}/group_name:   
     parameters:
       - $ref: "#/components/parameters/ConversationId"
-    put:  #FATTA NEL BACKEND
+    put:  
       tags: [Conversations]
       operationId: setGroupName
       summary: set the name of the group
@@ -591,7 +591,7 @@ paths:
   /me/conversations/{conversationId}/members/me: 
     parameters:
       - $ref: "#/components/parameters/ConversationId"
-    delete:   #FATTO NEL BACK-END
+    delete:   
       tags: [Conversations]
       operationId: leaveGroup
       summary: Leave the group
@@ -725,7 +725,7 @@ paths:
 
 
   /session/login:
-    post:
+    post:   
       tags: ["Session management"]
       operationId: doLogin
       security: []

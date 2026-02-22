@@ -10,7 +10,7 @@ const props = defineProps({
     loading: { type: Boolean, default: false }
 });
 
-const emit = defineEmits(["send-message", "group-renamed"]);
+const emit = defineEmits(["send-message", "group-renamed", "group-photo-updated", "group-left"]);
 
 const currentUserId = computed(() => Number(sessionStorage.getItem('token') || 0));
 const replyTarget = ref(null);
@@ -70,6 +70,24 @@ function handleMembersAdded(members) {
     props.conversation.members = members;
     props.conversation.participants = members;
 }
+
+function handleGroupPhotoUpdated(payload) {
+    const conversationId = payload?.conversationId || props.conversation?.id;
+    if (!props.conversation || !conversationId) return;
+
+    props.conversation.groupPhoto = payload?.groupPhoto || null;
+    emit("group-photo-updated", {
+        conversationId,
+        groupPhoto: payload?.groupPhoto || null
+    });
+}
+
+function handleGroupLeft(payload) {
+    const conversationId = payload?.conversationId || props.conversation?.id;
+    if (!conversationId) return;
+    showGroupManagement.value = false;
+    emit("group-left", { conversationId });
+}
 </script>
 
 <template>
@@ -85,6 +103,8 @@ function handleMembersAdded(members) {
                     :conversation="conversation"
                     @renamed="handleGroupRenamed"
                     @members-added="handleMembersAdded"
+                    @photo-updated="handleGroupPhotoUpdated"
+                    @left-group="handleGroupLeft"
                 />
             </div>
             <div ref="panelBodyRef" class="panel-body">
