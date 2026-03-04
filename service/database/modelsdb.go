@@ -60,6 +60,7 @@ type Comment struct {
 	Emoticon string
 	Message  int
 	User     int
+	Username string
 }
 
 type ForwardedMessage struct {

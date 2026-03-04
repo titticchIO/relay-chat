@@ -1,10 +1,11 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import MessageList from '../messages/MessageList.vue';
 import ConversationHeader from './ConversationHeader.vue';
 import MessageComposer from '../messages/MessageComposer.vue';
 import GroupManagement from './GroupManagement.vue';
 import axios from '../../services/axios.js';
+import MessageComments from '../messages/MessageComments.vue';
 
 const props = defineProps({
     conversation: { type: Object, default: null },
@@ -24,6 +25,11 @@ const forwardTarget = ref("")
 const error = ref("")
 const saving = ref(false)
 const messageId = ref(null)
+
+const commentTarget = ref(null)
+const showComments = ref(false)
+const commentAnchor = ref(null)
+const commentsPopoverRef = ref(null)
 
 async function scrollToBottom() {
     await nextTick();
@@ -81,11 +87,75 @@ async function forwardMessage() {
     }
 }
 
+const commentsPopoverStyle = computed(() => {
+    const anchor = commentAnchor.value
+    if (!anchor) {
+        return {
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)'
+        }
+    }
+
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1280
+    const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800
+    const popoverWidth = 260
+    const gap = 10
+    const sidePadding = 12
+
+    let left = anchor.isMine
+        ? anchor.left - popoverWidth - gap
+        : anchor.right + gap
+    left = Math.max(sidePadding, Math.min(left, viewportWidth - popoverWidth - sidePadding))
+
+    let top = anchor.top + (anchor.height / 2)
+    top = Math.max(56, Math.min(top, viewportHeight - 56))
+
+    return {
+        top: `${Math.round(top)}px`,
+        left: `${Math.round(left)}px`,
+        transform: 'translateY(-50%)'
+    }
+})
+
+function closeComments() {
+    showComments.value = false
+    commentTarget.value = null
+    commentAnchor.value = null
+}
+
+function handleDocumentClick(event) {
+    if (!showComments.value) return
+    if (commentsPopoverRef.value?.contains(event.target)) return
+    closeComments()
+}
+
+function handleWindowResize() {
+    if (!showComments.value) return
+    closeComments()
+}
+
+function handlePanelScroll() {
+    if (!showComments.value) return
+    closeComments()
+}
+
+onMounted(() => {
+    document.addEventListener('click', handleDocumentClick)
+    window.addEventListener('resize', handleWindowResize)
+})
+
+onBeforeUnmount(() => {
+    document.removeEventListener('click', handleDocumentClick)
+    window.removeEventListener('resize', handleWindowResize)
+})
+
 watch(
     () => props.conversation?.id,
     async () => {
         replyTarget.value = null;
         showGroupManagement.value = false;
+        closeComments();
         await scrollToBottom();
     }
 );
@@ -107,6 +177,27 @@ function handleForwardMessage(message) {
     messageId.value = message.id
     error.value = ""
     showForward.value = true
+}
+
+function toggleCommentMessage(payload) {
+    const message = payload?.message || payload
+    if (!message?.id) return
+
+    if (showComments.value && commentTarget.value?.id === message.id) {
+        closeComments()
+        return
+    }
+
+    commentTarget.value = message
+    if (payload?.anchorRect) {
+        commentAnchor.value = {
+            ...payload.anchorRect,
+            isMine: Boolean(payload?.isMine)
+        }
+    } else {
+        commentAnchor.value = null
+    }
+    showComments.value = true
 }
 
 function clearReply() {
@@ -177,27 +268,21 @@ function handleGroupLeft(payload) {
                     @left-group="handleGroupLeft" />
             </div>
             <div v-if="showForward" class="forward-message">
-                <input
-                    v-model="forwardTarget"
-                    class="forward-input"
-                    type="text"
-                    placeholder="Nome conversazione"
-                    :disabled="saving"
-                    @keyup.enter="forwardMessage"
-                >
-                <button
-                    type="button"
-                    class="forward-button"
-                    :disabled="saving"
-                    @click="forwardMessage"
-                >
+                <input v-model="forwardTarget" class="forward-input" type="text" placeholder="Nome conversazione"
+                    :disabled="saving" @keyup.enter="forwardMessage">
+                <button type="button" class="forward-button" :disabled="saving" @click="forwardMessage">
                     {{ saving ? "Inoltro..." : "Inoltra messaggio" }}
                 </button>
             </div>
             <p v-if="showForward && error" class="forward-error">{{ error }}</p>
-            <div ref="panelBodyRef" class="panel-body">
+            <div ref="panelBodyRef" class="panel-body" @scroll="handlePanelScroll">
                 <MessageList :conversation="conversation" :conversation-type="conversation.type"
-                    :current-user-id="currentUserId" @reply="handleReply" @forward="handleForwardMessage" />
+                    :current-user-id="currentUserId" @reply="handleReply" @forward="handleForwardMessage"
+                    @comment="toggleCommentMessage" />
+            </div>
+            <div v-if="showComments && commentTarget" ref="commentsPopoverRef" class="comments-popover"
+                :style="commentsPopoverStyle" @click.stop>
+                <MessageComments :message="commentTarget" />
             </div>
             <div class="panel_bottom">
                 <MessageComposer :conversation="conversation" :reply-to="replyTarget" @send-message="handleSendMessage"
@@ -315,6 +400,18 @@ function handleGroupLeft(payload) {
     margin: 4px 16px 0;
     font-size: 0.78rem;
     color: var(--color-error);
+}
+
+.comments-popover {
+    position: fixed;
+    z-index: 40;
+    width: min(260px, calc(100vw - 24px));
+    max-height: min(60vh, 320px);
+    overflow-y: auto;
+    border: 1px solid var(--color-border-soft);
+    border-radius: 12px;
+    background: color-mix(in srgb, white 92%, var(--color-surface-page) 8%);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18);
 }
 
 @media (max-width: 720px) {

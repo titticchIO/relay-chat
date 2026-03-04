@@ -356,7 +356,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Emoticon"
+              $ref: "#/components/schemas/CommentInput"
       responses:
         '201':
           description: Message commented
@@ -908,6 +908,9 @@ components:
           description: File allegati 
         reply:
           $ref: "#/components/schemas/ReplyPreview"
+        isForwarded:
+          type: boolean
+          description: Whether the message was forwarded from another conversation
         timestamp:
           type: string
           format: date-time
@@ -917,7 +920,7 @@ components:
           example: "2025-11-13T14:30:00Z"
         sender:   
           $ref: "#/components/schemas/UserInfo" 
-      required: [id, timestamp, sender]
+      required: [id, isForwarded, timestamp, sender]
       additionalProperties: false
       minProperties: 4
 
@@ -1036,6 +1039,19 @@ components:
           example: "2025-11-13T14:30:00Z"
       required: [id, conversationPhoto, name]
 
+    CommentInput:
+      title: CommentInput
+      description: Payload for adding a reaction to a message
+      type: object
+      properties:
+        emoticon:
+          type: string
+          minLength: 1
+          maxLength: 10
+          pattern: '^.+$'
+          description: a single emoticon
+      required: [emoticon]
+
     Emoticon:
       title: Emoticon
       description: Represents a single emoji character used for reactions
@@ -1065,7 +1081,10 @@ components:
         user:
           type: integer
           description: id of the user who has reacted
-      required: [id, emoticon, user]
+        username:
+          type: string
+          description: username of the user who has reacted
+      required: [id, emoticon, messageId, user, username]
 
     MembersToBeAdded:
       title: MembersToBeAdded

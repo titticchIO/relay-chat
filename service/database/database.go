@@ -84,15 +84,16 @@ func New(db *sql.DB) (AppDatabase, error) {
 				FOREIGN KEY (replied_to) REFERENCES messages(id),
 			CHECK (message IS NOT NULL OR media IS NOT NULL)
 		);
-		CREATE TABLE comments (
-			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			text TEXT NOT NULL,
-			message INTEGER NOT NULL,
-			user INTEGER NOT NULL,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (message) REFERENCES messages(id) ON DELETE CASCADE,
-			FOREIGN KEY (user) REFERENCES users(id) ON DELETE CASCADE,
-			UNIQUE(message, user)
+			CREATE TABLE comments (
+				id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+				text TEXT NOT NULL,
+				message INTEGER NOT NULL,
+				user INTEGER NOT NULL,
+				username TEXT NOT NULL,
+				created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+				FOREIGN KEY (message) REFERENCES messages(id) ON DELETE CASCADE,
+				FOREIGN KEY (user) REFERENCES users(id) ON DELETE CASCADE,
+				UNIQUE(message, user)
 		);
 		`
 		_, err = db.Exec(sqlStmt)

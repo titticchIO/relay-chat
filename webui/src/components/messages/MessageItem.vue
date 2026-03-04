@@ -7,7 +7,7 @@ const props = defineProps({
     conversationType: { type: String, default: "private" },
     currentUserId: { type: Number, default: 0 }
 });
-const emit = defineEmits(["reply", "forward"]);
+const emit = defineEmits(["reply", "forward", "comment"]);
 
 const isMine = computed(() => props.message?.sender?.id === props.currentUserId);
 const showSender = computed(() => props.conversationType === 'group' && !isMine.value);
@@ -77,6 +77,23 @@ function selectReply() {
 function forwardMessage() {
     emit("forward", props.message);
 }
+
+function commentMessage(event) {
+    const target = event?.currentTarget;
+    const rect = target?.getBoundingClientRect?.();
+    emit("comment", {
+        message: props.message,
+        isMine: isMine.value,
+        anchorRect: rect
+            ? {
+                top: rect.top,
+                left: rect.left,
+                right: rect.right,
+                height: rect.height
+            }
+            : null
+    });
+}
 </script>
 
 <template>
@@ -95,13 +112,17 @@ function forwardMessage() {
             <img v-if="props.message.media?.length" class="message-media" :class="{ 'no-text': !hasMessageText }"
                 :src="props.message.media[0].image" alt="Media allegata" />
             <div class="meta-row">
-                <button type="button" class="reply-forward" aria-label="Rispondi al messaggio" title="Rispondi"
+                <button type="button" class="reply-forward-comment" aria-label="Rispondi al messaggio" title="Rispondi"
                     @click="selectReply">
                     ↩
                 </button>
-                <button type="button" class="reply-forward" aria-label="Inoltra il messaggio" title="Inoltra"
+                <button type="button" class="reply-forward-comment" aria-label="Inoltra il messaggio" title="Inoltra"
                     @click="forwardMessage">
                     ➔
+                </button>
+                <button type="button" class="reply-forward-comment" aria-label="Commenta il messaggio" title="Commenta"
+                    @click.stop="commentMessage">
+                    ☻
                 </button>
                 <p v-if="formattedTimestamp" class="timestamp">{{ formattedTimestamp }}</p>
             </div>
@@ -244,7 +265,7 @@ function forwardMessage() {
     margin-top: 4px;
 }
 
-.reply-forward {
+.reply-forward-comment {
     border: 0;
     background: transparent;
     color: inherit;
@@ -255,7 +276,7 @@ function forwardMessage() {
     cursor: pointer;
 }
 
-.reply-forward:hover {
+.reply-forward-comment:hover {
     opacity: 1;
 }
 

@@ -92,6 +92,7 @@ type CommentResponse struct {
 	Emoticon  EmoticonResponse `json:"emoticon"`
 	MessageID int              `json:"messageId"`
 	User      int              `json:"user"`
+	Username  string           `json:"username"`
 }
 
 type ForwardedMessageItemResponse struct {
@@ -290,6 +291,7 @@ func mapCommentResponse(c database.Comment) CommentResponse {
 		},
 		MessageID: c.Message,
 		User:      c.User,
+		Username:  c.Username,
 	}
 }
 

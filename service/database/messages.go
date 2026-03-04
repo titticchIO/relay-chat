@@ -259,9 +259,15 @@ func (db *appdbimpl) CommentMessage(authId int, mId int, emoji string) (Comment,
 	if exists != 0 {
 		return Comment{}, errors.New("user has already commented this message")
 	}
-	query = `INSERT INTO comments (text, message, user)
-	VALUES (?, ?, ?)`
-	res, err := db.c.Exec(query, emoji, mId, authId)
+	var username string
+	queryUser := `SELECT username FROM users WHERE id = ?`
+	if err := db.c.QueryRow(queryUser, authId).Scan(&username); err != nil {
+		return Comment{}, err
+	}
+
+	query = `INSERT INTO comments (text, message, user, username)
+	VALUES (?, ?, ?, ?)`
+	res, err := db.c.Exec(query, emoji, mId, authId, username)
 	if err != nil {
 		return Comment{}, err
 	}
@@ -275,6 +281,7 @@ func (db *appdbimpl) CommentMessage(authId int, mId int, emoji string) (Comment,
 	comm.Emoticon = emoji
 	comm.Message = mId
 	comm.User = authId
+	comm.Username = username
 	return comm, nil
 
 }
@@ -414,9 +421,9 @@ func (db *appdbimpl) SeeReactions(authId int, mId int) ([]Comment, error) {
 	}
 
 	// 3. Recupera tutti i commenti per quel messaggio
-	query := `SELECT id, text, message, user
-    FROM comments
-    WHERE message = ?`
+	query := `SELECT id, text, message, user, username
+		FROM comments
+		WHERE message = ?`
 
 	rows, err := db.c.Query(query, mId)
 	if err != nil {
@@ -427,8 +434,7 @@ func (db *appdbimpl) SeeReactions(authId int, mId int) ([]Comment, error) {
 	var comments []Comment
 	for rows.Next() {
 		var c Comment
-		// Assumiamo che la struct Comment abbia i campi: Id, Emoticon, Message, User
-		err := rows.Scan(&c.Id, &c.Emoticon, &c.Message, &c.User)
+		err := rows.Scan(&c.Id, &c.Emoticon, &c.Message, &c.User, &c.Username)
 		if err != nil {
 			return nil, err
 		}

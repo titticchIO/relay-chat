@@ -119,6 +119,14 @@ func (db *appdbimpl) SetMyUserName(authId int, newUsername string) (User, error)
 	if err != nil {
 		return User{}, err
 	}
+
+	query = `UPDATE comments
+	SET username = ?
+	WHERE user = ?`
+	if _, err = db.c.Exec(query, newUsername, authId); err != nil {
+		return User{}, err
+	}
+
 	var u User
 	err = db.c.QueryRow(QueryU, authId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
 	if err != nil {
