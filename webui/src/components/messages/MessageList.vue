@@ -7,7 +7,7 @@ const props = defineProps({
     conversationType: { type: String, default: "private" },
     currentUserId: { type: Number, default: 0 }
 });
-const emit = defineEmits(["reply", "forward", "comment"]);
+const emit = defineEmits(["reply", "forward", "comment", "delete"]);
 
 const messages = computed(() => props.conversation?.messages ?? []);
 const messagesById = computed(() => {
@@ -21,7 +21,7 @@ const messagesById = computed(() => {
             <MessageItem :message="message"
                 :replied-message="messagesById[message.reply?.id ?? message.repliedTo] ?? null"
                 :conversation-type="conversationType" :current-user-id="currentUserId" @reply="emit('reply', $event)"
-                @forward="emit('forward', $event)" @comment="emit('comment', $event)" />
+                @forward="emit('forward', $event)" @comment="emit('comment', $event)" @delete="emit('delete', $event)" />
         </li>
     </ul>
 </template>

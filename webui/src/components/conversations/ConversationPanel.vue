@@ -12,7 +12,7 @@ const props = defineProps({
     loading: { type: Boolean, default: false }
 });
 
-const emit = defineEmits(["send-message", "group-renamed", "members-added", "group-photo-updated", "group-left"]);
+const emit = defineEmits(["send-message", "delete-message", "group-renamed", "members-added", "group-photo-updated", "group-left"]);
 
 const currentUserId = computed(() => Number(sessionStorage.getItem('token') || 0));
 const replyTarget = ref(null);
@@ -204,6 +204,21 @@ function clearReply() {
     replyTarget.value = null;
 }
 
+function handleDeleteMessage(message) {
+    if (!props.conversation?.id || !message?.id) return
+    if (replyTarget.value?.id === message.id) {
+        replyTarget.value = null
+    }
+    if (commentTarget.value?.id === message.id) {
+        closeComments()
+    }
+    emit("delete-message", {
+        conversationId: props.conversation.id,
+        messageId: message.id,
+        message
+    })
+}
+
 function handleSendMessage(payload) {
     if (!props.conversation?.id) return;
     emit("send-message", {
@@ -278,7 +293,7 @@ function handleGroupLeft(payload) {
             <div ref="panelBodyRef" class="panel-body" @scroll="handlePanelScroll">
                 <MessageList :conversation="conversation" :conversation-type="conversation.type"
                     :current-user-id="currentUserId" @reply="handleReply" @forward="handleForwardMessage"
-                    @comment="toggleCommentMessage" />
+                    @comment="toggleCommentMessage" @delete="handleDeleteMessage" />
             </div>
             <div v-if="showComments && commentTarget" ref="commentsPopoverRef" class="comments-popover"
                 :style="commentsPopoverStyle" @click.stop>

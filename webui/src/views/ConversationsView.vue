@@ -107,6 +107,53 @@ async function sendMessage(payload) {
     }
 }
 
+function mapPreviewFromMessage(message) {
+    if (!message) {
+        return {
+            lastMessage: "",
+            lastSender: "",
+            timestamp: ""
+        }
+    }
+    const hasMedia = Array.isArray(message.media) && message.media.length > 0
+    const text = String(message.message || "").trim()
+    return {
+        lastMessage: hasMedia ? (text ? `📷 ${text}` : "📷 Foto") : text,
+        lastSender: message.sender?.username || "",
+        timestamp: message.timestamp || ""
+    }
+}
+
+async function deleteMessage(payload) {
+    const conversationId = payload?.conversationId
+    const messageId = payload?.messageId || payload?.message?.id
+    if (!conversationId || !messageId) return
+
+    try {
+        const token = sessionStorage.getItem("token")
+        if (!token) return
+
+        await axios.delete(`/me/messages/${messageId}`, {
+            headers: { Authorization: `Bearer ${token}` }
+        })
+
+        if (selectedConv.value?.id === conversationId && Array.isArray(selectedConv.value.messages)) {
+            selectedConv.value.messages = selectedConv.value.messages.filter((m) => m.id !== messageId)
+            const preview = conversations.value.find((c) => c.id === conversationId)
+            if (preview) {
+                const lastMessage = selectedConv.value.messages[selectedConv.value.messages.length - 1] || null
+                const mapped = mapPreviewFromMessage(lastMessage)
+                preview.lastMessage = mapped.lastMessage
+                preview.lastSender = mapped.lastSender
+                preview.timestamp = mapped.timestamp
+            }
+        }
+    }
+    catch (err) {
+
+    }
+}
+
 function handleGroupRenamed(payload) {
     const conversationId = payload?.conversationId
     const groupName = payload?.groupName?.trim()
@@ -182,6 +229,7 @@ onMounted(fetchConversations)
             @profile-updated="handleProfileUpdated"
         />
         <ConversationPanel :conversation="selectedConv" :loading="loadingList" @send-message="sendMessage"
+            @delete-message="deleteMessage"
             @group-renamed="handleGroupRenamed" @members-added="handleMembersAdded"
             @group-photo-updated="handleGroupPhotoUpdated" @group-left="handleGroupLeft" />
     </div>

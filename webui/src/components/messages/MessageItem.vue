@@ -7,7 +7,7 @@ const props = defineProps({
     conversationType: { type: String, default: "private" },
     currentUserId: { type: Number, default: 0 }
 });
-const emit = defineEmits(["reply", "forward", "comment"]);
+const emit = defineEmits(["reply", "forward", "comment", "delete"]);
 
 const isMine = computed(() => props.message?.sender?.id === props.currentUserId);
 const showSender = computed(() => props.conversationType === 'group' && !isMine.value);
@@ -94,6 +94,13 @@ function commentMessage(event) {
             : null
     });
 }
+
+function requestDeleteMessage() {
+    if (!isMine.value || !props.message?.id) return
+    const confirmed = window.confirm("Vuoi eliminare questo messaggio?")
+    if (!confirmed) return
+    emit("delete", props.message)
+}
 </script>
 
 <template>
@@ -112,17 +119,21 @@ function commentMessage(event) {
             <img v-if="props.message.media?.length" class="message-media" :class="{ 'no-text': !hasMessageText }"
                 :src="props.message.media[0].image" alt="Media allegata" />
             <div class="meta-row">
-                <button type="button" class="reply-forward-comment" aria-label="Rispondi al messaggio" title="Rispondi"
-                    @click="selectReply">
+                <button type="button" class="reply-forward-comment-delete" aria-label="Rispondi al messaggio"
+                    title="Rispondi" @click="selectReply">
                     ↩
                 </button>
-                <button type="button" class="reply-forward-comment" aria-label="Inoltra il messaggio" title="Inoltra"
-                    @click="forwardMessage">
+                <button type="button" class="reply-forward-comment-delete" aria-label="Inoltra il messaggio"
+                    title="Inoltra" @click="forwardMessage">
                     ➔
                 </button>
-                <button type="button" class="reply-forward-comment" aria-label="Commenta il messaggio" title="Commenta"
-                    @click.stop="commentMessage">
+                <button type="button" class="reply-forward-comment-delete" aria-label="Commenta il messaggio"
+                    title="Commenta" @click.stop="commentMessage">
                     ☻
+                </button>
+                <button v-if="isMine" type="button" class="reply-forward-comment-delete delete-action"
+                    aria-label="Elimina il messaggio" title="Elimina" @click="requestDeleteMessage">
+                    ✖
                 </button>
                 <p v-if="formattedTimestamp" class="timestamp">{{ formattedTimestamp }}</p>
             </div>
@@ -265,7 +276,7 @@ function commentMessage(event) {
     margin-top: 4px;
 }
 
-.reply-forward-comment {
+.reply-forward-comment-delete {
     border: 0;
     background: transparent;
     color: inherit;
@@ -276,8 +287,16 @@ function commentMessage(event) {
     cursor: pointer;
 }
 
-.reply-forward-comment:hover {
+.reply-forward-comment-delete:hover {
     opacity: 1;
+}
+
+.delete-action {
+    color: color-mix(in srgb, var(--color-error) 75%, currentColor 25%);
+}
+
+.delete-action:hover {
+    color: var(--color-error);
 }
 
 .timestamp {
