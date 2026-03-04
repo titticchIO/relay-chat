@@ -1,19 +1,22 @@
 <script setup>
 import ConversationPreviewItem from './ConversationPreviewItem.vue';
+import MyProfileBar from './MyProfileBar.vue';
 
 const props = defineProps({
     items: { type: Array, default: () => [] },
-    loading: { type: Boolean, default: false }
+    loading: { type: Boolean, default: false },
+    profile: { type: Object, default: null }
 })
 
-const emit = defineEmits(["select"])
+const emit = defineEmits(["select", "profile-updated"])
 </script>
 
 <template>
     <div>
         <aside class="barralaterale">
+            <MyProfileBar :profile="props.profile" @profile-updated="emit('profile-updated', $event)" />
             <ul>
-                <li v-for="c in items" :key=c.id class="conv">
+                <li v-for="c in props.items" :key=c.id class="conv">
                     <ConversationPreviewItem :conversation="c" @select="emit('select', $event)" />
                 </li>
             </ul>

@@ -13,6 +13,8 @@ async function doLogin() {
         });
         token.value = res.data.token;
         sessionStorage.setItem("token", token.value);
+        sessionStorage.setItem("username", res.data.username || username.value)
+        sessionStorage.setItem("photoProfile", res.data.photoProfile?.image || "")
         await router.push("/me/conversations")
     } catch (err) {
         const data = err.response?.data;

@@ -9,6 +9,14 @@ const loadingList = ref(false)
 const selectedConv = ref()
 const error = ref("")
 
+const profile = ref({
+    id: Number(sessionStorage.getItem("token") || 0),
+    username: sessionStorage.getItem("username") || "",
+    photoProfile: sessionStorage.getItem("photoProfile")
+        ? { image: sessionStorage.getItem("photoProfile") }
+        : null
+})
+
 async function fetchConversations() {
     loadingList.value = true
     error.value = ""
@@ -151,21 +159,31 @@ function handleGroupLeft(payload) {
     }
 }
 
+function handleProfileUpdated(updatedProfile) {
+    if (!updatedProfile || typeof updatedProfile !== 'object') return
+    profile.value = {
+        ...profile.value,
+        ...updatedProfile
+    }
+    sessionStorage.setItem('username', profile.value.username || '')
+    sessionStorage.setItem('photoProfile', profile.value.photoProfile?.image || '')
+}
+
 onMounted(fetchConversations)
 </script>
 
 <template>
     <div class="layout">
-        <ConversationList :items="conversations" :loading="loadingList" @select="getConversation" />
-        <ConversationPanel
-            :conversation="selectedConv"
+        <ConversationList
+            :items="conversations"
             :loading="loadingList"
-            @send-message="sendMessage"
-            @group-renamed="handleGroupRenamed"
-            @members-added="handleMembersAdded"
-            @group-photo-updated="handleGroupPhotoUpdated"
-            @group-left="handleGroupLeft"
+            :profile="profile"
+            @select="getConversation"
+            @profile-updated="handleProfileUpdated"
         />
+        <ConversationPanel :conversation="selectedConv" :loading="loadingList" @send-message="sendMessage"
+            @group-renamed="handleGroupRenamed" @members-added="handleMembersAdded"
+            @group-photo-updated="handleGroupPhotoUpdated" @group-left="handleGroupLeft" />
     </div>
 </template>
 
