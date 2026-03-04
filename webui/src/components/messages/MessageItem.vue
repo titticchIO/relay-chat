@@ -7,7 +7,7 @@ const props = defineProps({
     conversationType: { type: String, default: "private" },
     currentUserId: { type: Number, default: 0 }
 });
-const emit = defineEmits(["reply"]);
+const emit = defineEmits(["reply", "forward"]);
 
 const isMine = computed(() => props.message?.sender?.id === props.currentUserId);
 const showSender = computed(() => props.conversationType === 'group' && !isMine.value);
@@ -73,6 +73,10 @@ const formattedTimestamp = computed(() => {
 function selectReply() {
     emit("reply", props.message);
 }
+
+function forwardMessage() {
+    emit("forward", props.message);
+}
 </script>
 
 <template>
@@ -82,27 +86,22 @@ function selectReply() {
 
         <div class="bubble">
             <p v-if="showSender" class="sender">{{ props.message.sender?.username }}</p>
+            <p v-if="props.message.isForwarded" class="forwarded-label">Inoltrato</p>
             <div v-if="replyData" class="reply-preview">
                 <p class="reply-author">{{ replyAuthor }}</p>
                 <p class="reply-text">{{ replyPreviewText }}</p>
             </div>
             <p class="text">{{ props.message.message }}</p>
-            <img
-                v-if="props.message.media?.length"
-                class="message-media"
-                :class="{ 'no-text': !hasMessageText }"
-                :src="props.message.media[0].image"
-                alt="Media allegata"
-            />
+            <img v-if="props.message.media?.length" class="message-media" :class="{ 'no-text': !hasMessageText }"
+                :src="props.message.media[0].image" alt="Media allegata" />
             <div class="meta-row">
-                <button
-                    type="button"
-                    class="reply-action"
-                    aria-label="Rispondi al messaggio"
-                    title="Rispondi"
-                    @click="selectReply"
-                >
+                <button type="button" class="reply-forward" aria-label="Rispondi al messaggio" title="Rispondi"
+                    @click="selectReply">
                     ↩
+                </button>
+                <button type="button" class="reply-forward" aria-label="Inoltra il messaggio" title="Inoltra"
+                    @click="forwardMessage">
+                    ➔
                 </button>
                 <p v-if="formattedTimestamp" class="timestamp">{{ formattedTimestamp }}</p>
             </div>
@@ -171,6 +170,23 @@ function selectReply() {
     opacity: 0.9;
 }
 
+.forwarded-label {
+    margin: 0 0 6px;
+    font-size: 0.66rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    opacity: 0.9;
+}
+
+.msg-row.mine .forwarded-label {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.msg-row.other .forwarded-label {
+    color: var(--color-text-strong);
+}
+
 .text {
     margin: 0;
 }
@@ -228,7 +244,7 @@ function selectReply() {
     margin-top: 4px;
 }
 
-.reply-action {
+.reply-forward {
     border: 0;
     background: transparent;
     color: inherit;
@@ -239,7 +255,7 @@ function selectReply() {
     cursor: pointer;
 }
 
-.reply-action:hover {
+.reply-forward:hover {
     opacity: 1;
 }
 

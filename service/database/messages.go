@@ -117,7 +117,7 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 	if groupPhoto.Valid {
 		c.GroupPhoto = groupPhoto.String
 	}
-	queryM := `SELECT id, message, media, created_at, replied_to
+	queryM := `SELECT id, message, media, created_at, replied_to, is_forwarded
 	FROM messages WHERE conversation = ?`
 	rows, err := db.c.Query(queryM, id)
 	if err != nil {
@@ -131,7 +131,8 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 		var messageString sql.NullString
 		var mediaString sql.NullString
 		var repliedTo sql.NullInt64
-		err2 := rows.Scan(&m.Id, &messageString, &mediaString, &m.Timestamp, &repliedTo)
+		var isForwarded int
+		err2 := rows.Scan(&m.Id, &messageString, &mediaString, &m.Timestamp, &repliedTo, &isForwarded)
 		if err2 != nil {
 			return Conversation{}, err2
 		}
@@ -143,6 +144,7 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 		if repliedTo.Valid {
 			m.Replied_to = int(repliedTo.Int64)
 		}
+		m.Is_forwarded = isForwarded == 1
 
 		if mediaString.Valid && mediaString.String != "" {
 			m.Media = mediaString.String
@@ -200,9 +202,10 @@ func (db *appdbimpl) GetMessageByID(id int) (Message, error) {
 	var repliedTo sql.NullInt64
 	var senderID int
 
-	query := `SELECT id, message, media, created_at, replied_to, user
+	query := `SELECT id, message, media, created_at, replied_to, is_forwarded, user
 	FROM messages WHERE id = ?`
-	err := db.c.QueryRow(query, id).Scan(&m.Id, &messageString, &mediaString, &m.Timestamp, &repliedTo, &senderID)
+	var isForwarded int
+	err := db.c.QueryRow(query, id).Scan(&m.Id, &messageString, &mediaString, &m.Timestamp, &repliedTo, &isForwarded, &senderID)
 	if err != nil {
 		return Message{}, err
 	}
@@ -215,6 +218,7 @@ func (db *appdbimpl) GetMessageByID(id int) (Message, error) {
 	if repliedTo.Valid {
 		m.Replied_to = int(repliedTo.Int64)
 	}
+	m.Is_forwarded = isForwarded == 1
 
 	queryU := `SELECT id, username, photoProfile
 	FROM users WHERE id = ?`
@@ -327,8 +331,8 @@ func (db *appdbimpl) ForwardMessage(authId int, mId int, cIds []int) (ForwardedM
 		return ForwardedMessage{}, err
 	}
 
-	queryIns := `INSERT INTO messages(message, media, conversation, user)
-    VALUES (?, ?, ?, ?)`
+	queryIns := `INSERT INTO messages(message, media, conversation, user, is_forwarded)
+	    VALUES (?, ?, ?, ?, 1)`
 
 	forwarded := ForwardedMessage{
 		Items: make([]ForwardedMessageItem, 0, len(cIds)),

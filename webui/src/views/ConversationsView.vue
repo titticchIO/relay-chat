@@ -115,6 +115,17 @@ function handleGroupRenamed(payload) {
     }
 }
 
+function handleMembersAdded(payload) {
+    const conversationId = payload?.conversationId
+    const members = payload?.members
+    if (!conversationId || !Array.isArray(members)) return
+
+    if (selectedConv.value?.id === conversationId) {
+        selectedConv.value.members = members
+        selectedConv.value.participants = members
+    }
+}
+
 function handleGroupPhotoUpdated(payload) {
     const conversationId = payload?.conversationId
     if (!conversationId) return
@@ -151,6 +162,7 @@ onMounted(fetchConversations)
             :loading="loadingList"
             @send-message="sendMessage"
             @group-renamed="handleGroupRenamed"
+            @members-added="handleMembersAdded"
             @group-photo-updated="handleGroupPhotoUpdated"
             @group-left="handleGroupLeft"
         />

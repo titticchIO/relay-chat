@@ -46,12 +46,13 @@ type NewConversation struct {
 }
 
 type MessageResponse struct {
-	Id        int                   `json:"id"`
-	Message   string                `json:"message,omitempty"`
-	Media     []ImageURI            `json:"media,omitempty"`
-	Reply     *ReplyPreviewResponse `json:"reply,omitempty"`
-	Timestamp time.Time             `json:"timestamp"`
-	Sender    UserResponse          `json:"sender"`
+	Id          int                   `json:"id"`
+	Message     string                `json:"message,omitempty"`
+	Media       []ImageURI            `json:"media,omitempty"`
+	Reply       *ReplyPreviewResponse `json:"reply,omitempty"`
+	IsForwarded bool                  `json:"isForwarded"`
+	Timestamp   time.Time             `json:"timestamp"`
+	Sender      UserResponse          `json:"sender"`
 }
 
 type ReplyPreviewResponse struct {
@@ -177,11 +178,12 @@ func mapReplyPreviewResponse(replyID int, messagesByID map[int]database.Message)
 
 func mapMessageResponseWithReplyLookup(m database.Message, messagesByID map[int]database.Message) MessageResponse {
 	resp := MessageResponse{
-		Id:        m.Id,
-		Message:   m.Message,
-		Timestamp: m.Timestamp,
-		Reply:     mapReplyPreviewResponse(m.Replied_to, messagesByID),
-		Sender:    mapUserResponse(m.Sender),
+		Id:          m.Id,
+		Message:     m.Message,
+		Timestamp:   m.Timestamp,
+		Reply:       mapReplyPreviewResponse(m.Replied_to, messagesByID),
+		IsForwarded: m.Is_forwarded,
+		Sender:      mapUserResponse(m.Sender),
 	}
 	if m.Media != "" {
 		resp.Media = []ImageURI{{Image: toImageURL(m.Media)}}

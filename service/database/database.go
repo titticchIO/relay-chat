@@ -70,17 +70,18 @@ func New(db *sql.DB) (AppDatabase, error) {
 			FOREIGN KEY (user) REFERENCES users(id) ON DELETE CASCADE,
 			FOREIGN KEY (conversation) REFERENCES conversations(id) ON DELETE CASCADE
 		);
-		CREATE TABLE messages (
-			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			message TEXT,
-			media TEXT,
-			conversation INTEGER NOT NULL,
-			replied_to INTEGER,
-			user INTEGER NOT NULL,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			FOREIGN KEY (conversation) REFERENCES conversations(id) ON DELETE CASCADE,
-			FOREIGN KEY (user) REFERENCES users(id) ON DELETE SET NULL,
-			FOREIGN KEY (replied_to) REFERENCES messages(id),
+			CREATE TABLE messages (
+				id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+				message TEXT,
+				media TEXT,
+				conversation INTEGER NOT NULL,
+				replied_to INTEGER,
+				is_forwarded INTEGER NOT NULL DEFAULT 0,
+				user INTEGER NOT NULL,
+				created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+				FOREIGN KEY (conversation) REFERENCES conversations(id) ON DELETE CASCADE,
+				FOREIGN KEY (user) REFERENCES users(id) ON DELETE SET NULL,
+				FOREIGN KEY (replied_to) REFERENCES messages(id),
 			CHECK (message IS NOT NULL OR media IS NOT NULL)
 		);
 		CREATE TABLE comments (
