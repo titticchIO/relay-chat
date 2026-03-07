@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 
 	"github.com/gofrs/uuid"
@@ -86,6 +87,22 @@ func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, erro
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
+
+	sort.SliceStable(cp, func(i, j int) bool {
+		leftHasMessage := cp[i].LastMessage != ""
+		rightHasMessage := cp[j].LastMessage != ""
+
+		if leftHasMessage != rightHasMessage {
+			return leftHasMessage
+		}
+
+		if !leftHasMessage && !rightHasMessage {
+			return cp[i].Id > cp[j].Id
+		}
+
+		return cp[i].Timestamp.After(cp[j].Timestamp)
+	})
+
 	return cp, nil
 }
 
@@ -149,6 +166,10 @@ func (db *appdbimpl) NewPrivateConversation(authId int, otherId int) (PrivateCon
 }
 
 func (db *appdbimpl) NewGroupConversation(authId int, userIds []int, groupName string, groupPhoto string) (GroupConversation, error) {
+	if groupPhoto == "" {
+		groupPhoto = "standard/group_photo.png"
+	}
+
 	queryC := `INSERT INTO conversations(type, groupName, groupPhoto)
 	VALUES("group", ?, ?)`
 	res, err := db.c.Exec(queryC, groupName, groupPhoto)

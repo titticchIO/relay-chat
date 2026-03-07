@@ -116,9 +116,14 @@ func (rt *_router) getUsers(w http.ResponseWriter, r *http.Request, ps httproute
 	w = rw
 	defer func() { rt.logHandlerExit(ctx, "getUsers", r, rw.statusCode) }()
 
+	authId, err := GetAuthenticatedId(r)
+	if err != nil {
+		http.Error(w, "Unauthorized - Bearer token missing", http.StatusUnauthorized)
+		return
+	}
+
 	username := r.URL.Query().Get("username")
 	var users []database.User
-	var err error
 	if username != "" {
 		users, err = rt.db.GetUsersByUsername(username)
 
@@ -129,8 +134,17 @@ func (rt *_router) getUsers(w http.ResponseWriter, r *http.Request, ps httproute
 		http.Error(w, "Error fetching users: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	filteredUsers := make([]database.User, 0, len(users))
+	for _, user := range users {
+		if user.Id == authId {
+			continue
+		}
+		filteredUsers = append(filteredUsers, user)
+	}
+
 	resp := usersListResponse{
-		Users: mapUsersResponse(users),
+		Users: mapUsersResponse(filteredUsers),
 	}
 
 	w.Header().Set("Content-Type", "application/json")

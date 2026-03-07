@@ -35,6 +35,19 @@ const formattedTimestamp = computed(() => {
     }).format(date)
 })
 
+const previewText = computed(() => {
+    const lastMessage = String(props.conversation.lastMessage || "").trim()
+    const lastSender = String(props.conversation.lastSender || "").trim()
+
+    if (!lastMessage) {
+        return ""
+    }
+
+    return lastSender ? `${lastSender}: ${lastMessage}` : lastMessage
+})
+
+const showTimestamp = computed(() => Boolean(previewText.value && formattedTimestamp.value))
+
 const emit = defineEmits(["select"])
 </script>
 
@@ -44,9 +57,9 @@ const emit = defineEmits(["select"])
         <div class="convcontent">
             <div class="top">
                 <span class="name">{{ conversation.name || conversation.groupName || "Conversazione" }}</span>
-                <span class="time">{{ formattedTimestamp }}</span>
+                <span v-if="showTimestamp" class="time">{{ formattedTimestamp }}</span>
             </div>
-            <p class="bottom">{{ conversation.lastSender + ": " + conversation.lastMessage }}</p>
+            <p v-if="previewText" class="bottom">{{ previewText }}</p>
         </div>
     </button>
 

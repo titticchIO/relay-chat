@@ -216,21 +216,23 @@ function handleProfileUpdated(updatedProfile) {
     sessionStorage.setItem('photoProfile', profile.value.photoProfile?.image || '')
 }
 
+async function handleConversationCreated(createdConversation) {
+    await fetchConversations()
+
+    if (createdConversation?.id) {
+        await getConversation(createdConversation.id)
+    }
+}
+
 onMounted(fetchConversations)
 </script>
 
 <template>
     <div class="layout">
-        <ConversationList
-            :items="conversations"
-            :loading="loadingList"
-            :profile="profile"
-            @select="getConversation"
-            @profile-updated="handleProfileUpdated"
-        />
+        <ConversationList :items="conversations" :loading="loadingList" :profile="profile" @select="getConversation"
+            @profile-updated="handleProfileUpdated" @conversation-created="handleConversationCreated" />
         <ConversationPanel :conversation="selectedConv" :loading="loadingList" @send-message="sendMessage"
-            @delete-message="deleteMessage"
-            @group-renamed="handleGroupRenamed" @members-added="handleMembersAdded"
+            @delete-message="deleteMessage" @group-renamed="handleGroupRenamed" @members-added="handleMembersAdded"
             @group-photo-updated="handleGroupPhotoUpdated" @group-left="handleGroupLeft" />
     </div>
 </template>
