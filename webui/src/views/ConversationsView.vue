@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from "vue"
+import { ref, onMounted, onUnmounted, watch } from "vue"
 import axios from "../services/axios.js"
 import ConversationList from "../components/conversations/ConversationList.vue"
 import ConversationPanel from "../components/conversations/ConversationPanel.vue"
@@ -7,6 +7,7 @@ import ConversationPanel from "../components/conversations/ConversationPanel.vue
 const conversations = ref([])
 const loadingList = ref(false)
 const selectedConv = ref()
+const selectedConversationId = ref(null)
 const error = ref("")
 
 const profile = ref({
@@ -17,8 +18,14 @@ const profile = ref({
         : null
 })
 
-async function fetchConversations() {
-    loadingList.value = true
+const CONVERSATIONS_POLL_INTERVAL_MS = 5000
+const CONVERSATION_POLL_INTERVAL_MS = 1500
+
+let conversationsPollTimer = null
+const conversationsPollInFlight = ref(false)
+
+async function fetchConversations({ showLoading = true } = {}) {
+    if (showLoading) loadingList.value = true
     error.value = ""
     try {
         const token = sessionStorage.getItem("token")
@@ -34,12 +41,44 @@ async function fetchConversations() {
 
     }
     finally {
-        loadingList.value = false
+        if (showLoading) loadingList.value = false
     }
 }
 
-async function getConversation(conversationId) {
-    loadingList.value = true
+function stopConversationsPolling() {
+    if (conversationsPollTimer) {
+        window.clearTimeout(conversationsPollTimer)
+        conversationsPollTimer = null
+    }
+}
+
+function scheduleConversationsPolling() {
+    stopConversationsPolling()
+    conversationsPollTimer = window.setTimeout(pollConversations, CONVERSATIONS_POLL_INTERVAL_MS)
+}
+
+async function pollConversations() {
+    if (conversationsPollInFlight.value || document.hidden) {
+        scheduleConversationsPolling()
+        return
+    }
+
+    conversationsPollInFlight.value = true
+    try {
+        await fetchConversations({ showLoading: false })
+    } finally {
+        conversationsPollInFlight.value = false
+        scheduleConversationsPolling()
+    }
+}
+
+let conversationPollTimer = null
+const conversationPollInFlight = ref(false)
+
+async function fetchConversation(conversationId, { showLoading = true } = {}) {
+    if (!conversationId) return
+
+    if (showLoading) loadingList.value = true
     error.value = ""
     try {
         const token = sessionStorage.getItem("token")
@@ -48,15 +87,99 @@ async function getConversation(conversationId) {
                 Authorization: `Bearer ${token}`
             }
         })
-        selectedConv.value = res.data
+        if (selectedConversationId.value === conversationId) {
+            selectedConv.value = res.data
+        }
     }
     catch (err) {
 
     }
     finally {
-        loadingList.value = false
+        if (showLoading) loadingList.value = false
     }
 }
+
+async function getConversation(conversationId) {
+    stopConversationPolling()
+    selectedConversationId.value = conversationId
+    await fetchConversation(conversationId, { showLoading: true })
+}
+
+function stopConversationPolling() {
+    if (conversationPollTimer) {
+        window.clearTimeout(conversationPollTimer)
+        conversationPollTimer = null
+    }
+}
+
+function scheduleConversationPolling() {
+    stopConversationPolling()
+    conversationPollTimer = window.setTimeout(pollConversation, CONVERSATION_POLL_INTERVAL_MS)
+}
+
+async function pollConversation() {
+    const conversationId = selectedConversationId.value
+    if (!conversationId) return
+
+    if (conversationPollInFlight.value || document.hidden) {
+        scheduleConversationPolling()
+        return
+    }
+
+    conversationPollInFlight.value = true
+    try {
+        await fetchConversation(conversationId, { showLoading: false })
+    } finally {
+        conversationPollInFlight.value = false
+        if (selectedConversationId.value === conversationId) {
+            scheduleConversationPolling()
+        }
+    }
+}
+
+watch(selectedConversationId, (conversationId) => {
+    stopConversationPolling()
+    if (conversationId) {
+        scheduleConversationPolling()
+    }
+})
+
+async function refreshActiveData() {
+    const tasks = [fetchConversations({ showLoading: false })]
+    if (selectedConversationId.value) {
+        tasks.push(fetchConversation(selectedConversationId.value, { showLoading: false }))
+    }
+    await Promise.all(tasks)
+}
+
+function handleVisibilityChange() {
+    if (document.hidden) return
+
+    refreshActiveData().finally(() => {
+        scheduleConversationsPolling()
+        if (selectedConversationId.value) {
+            scheduleConversationPolling()
+        }
+    })
+}
+
+function handleWindowFocus() {
+    handleVisibilityChange()
+}
+
+onMounted(async () => {
+    await fetchConversations()
+    scheduleConversationsPolling()
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    window.addEventListener("focus", handleWindowFocus)
+})
+
+onUnmounted(() => {
+    stopConversationPolling()
+    stopConversationsPolling()
+    document.removeEventListener("visibilitychange", handleVisibilityChange)
+    window.removeEventListener("focus", handleWindowFocus)
+})
 
 async function sendMessage(payload) {
     const conversationId = payload?.conversationId
@@ -203,6 +326,7 @@ function handleGroupLeft(payload) {
     conversations.value = conversations.value.filter((c) => c.id !== conversationId)
     if (selectedConv.value?.id === conversationId) {
         selectedConv.value = null
+        selectedConversationId.value = null
     }
 }
 
@@ -223,8 +347,6 @@ async function handleConversationCreated(createdConversation) {
         await getConversation(createdConversation.id)
     }
 }
-
-onMounted(fetchConversations)
 </script>
 
 <template>
