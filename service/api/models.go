@@ -51,6 +51,7 @@ type MessageResponse struct {
 	Media       []ImageURI            `json:"media,omitempty"`
 	Reply       *ReplyPreviewResponse `json:"reply,omitempty"`
 	IsForwarded bool                  `json:"isForwarded"`
+	IsRead      bool                  `json:"isRead"`
 	Timestamp   time.Time             `json:"timestamp"`
 	Sender      UserResponse          `json:"sender"`
 }
@@ -184,6 +185,7 @@ func mapMessageResponseWithReplyLookup(m database.Message, messagesByID map[int]
 		Timestamp:   m.Timestamp,
 		Reply:       mapReplyPreviewResponse(m.Replied_to, messagesByID),
 		IsForwarded: m.Is_forwarded,
+		IsRead:      m.IsRead,
 		Sender:      mapUserResponse(m.Sender),
 	}
 	if m.Media != "" {

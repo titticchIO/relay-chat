@@ -16,6 +16,11 @@ import (
 
 const queryCountUserConversationMembership = `SELECT COUNT(*) FROM users_conversations WHERE user = ? AND conversation = ?`
 
+var (
+	ErrConversationNotFound  = errors.New("conversation not found")
+	ErrConversationForbidden = errors.New("user is not a participant of this conversation")
+)
+
 func (db *appdbimpl) SendMessage(cid int, mess string, file multipart.File, ext string, authId int) (Message, error) {
 	var exists int
 	queryConv := `SELECT COUNT(*) FROM conversations WHERE id = ?`
@@ -63,7 +68,7 @@ func (db *appdbimpl) SendMessage(cid int, mess string, file multipart.File, ext 
 	}
 
 	query := `INSERT INTO messages(message, media, conversation, user)
-	VALUES (?, ?, ?, ?) `
+	VALUES (?, ?, ?, ?)`
 	var mediaValue interface{}
 	if relPath == "" {
 		mediaValue = nil
@@ -101,7 +106,7 @@ func (db *appdbimpl) SendMessage(cid int, mess string, file multipart.File, ext 
 	return ms, nil
 }
 
-func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
+func (db *appdbimpl) GetConversation(authId int, id int) (Conversation, error) {
 	var c Conversation
 	var groupName, groupPhoto sql.NullString
 
@@ -109,16 +114,59 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 	FROM conversations WHERE id = ?`
 	err := db.c.QueryRow(queryC, id).Scan(&c.Id, &c.Type, &groupName, &groupPhoto)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Conversation{}, ErrConversationNotFound
+		}
 		return Conversation{}, err
 	}
+
+	inConversation, err := db.IsUserInConversation(authId, id)
+	if err != nil {
+		return Conversation{}, err
+	}
+	if !inConversation {
+		return Conversation{}, ErrConversationForbidden
+	}
+
 	if groupName.Valid {
 		c.GroupName = groupName.String
 	}
 	if groupPhoto.Valid {
 		c.GroupPhoto = groupPhoto.String
 	}
+
+	var lastIncomingMessageID sql.NullInt64
+	queryLastIncoming := `SELECT MAX(id)
+	FROM messages
+	WHERE conversation = ? AND user != ?`
+	if err = db.c.QueryRow(queryLastIncoming, id, authId).Scan(&lastIncomingMessageID); err != nil {
+		return Conversation{}, err
+	}
+	if lastIncomingMessageID.Valid {
+		updateReadQuery := `UPDATE users_conversations
+		SET last_read_message = CASE
+			WHEN COALESCE(last_read_message, 0) < ? THEN ?
+			ELSE last_read_message
+		END
+		WHERE user = ? AND conversation = ?`
+		if _, err = db.c.Exec(updateReadQuery, lastIncomingMessageID.Int64, lastIncomingMessageID.Int64, authId, id); err != nil {
+			return Conversation{}, err
+		}
+	}
+
+	var minOtherParticipantsLastRead sql.NullInt64
+	var otherParticipantsCount int
+	queryOtherRead := `SELECT COUNT(*), MIN(COALESCE(last_read_message, 0))
+	FROM users_conversations
+	WHERE conversation = ? AND user != ?`
+	err = db.c.QueryRow(queryOtherRead, id, authId).Scan(&otherParticipantsCount, &minOtherParticipantsLastRead)
+	if err != nil {
+		return Conversation{}, err
+	}
+
 	queryM := `SELECT id, message, media, created_at, replied_to, is_forwarded
-	FROM messages WHERE conversation = ?`
+	FROM messages WHERE conversation = ?
+	ORDER BY created_at ASC, id ASC`
 	rows, err := db.c.Query(queryM, id)
 	if err != nil {
 		return Conversation{}, err
@@ -126,7 +174,7 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 	defer rows.Close()
 	var ms []Message
 
-	for rows.Next() { // scorre tutti i messaggi della conversazione
+	for rows.Next() {
 		var m Message
 		var messageString sql.NullString
 		var mediaString sql.NullString
@@ -162,6 +210,7 @@ func (db *appdbimpl) GetConversation(id int) (Conversation, error) {
 			return Conversation{}, err3
 		}
 		m.Sender = u
+		m.IsRead = m.Sender.Id == authId && otherParticipantsCount > 0 && minOtherParticipantsLastRead.Valid && int64(m.Id) <= minOtherParticipantsLastRead.Int64
 		ms = append(ms, m)
 	}
 	if err = rows.Err(); err != nil {
@@ -283,7 +332,6 @@ func (db *appdbimpl) CommentMessage(authId int, mId int, emoji string) (Comment,
 	comm.User = authId
 	comm.Username = username
 	return comm, nil
-
 }
 
 func (db *appdbimpl) DeleteMessage(authId int, mId int) error {
@@ -359,7 +407,6 @@ func (db *appdbimpl) ForwardMessage(authId int, mId int, cIds []int) (ForwardedM
 		})
 	}
 	return forwarded, nil
-
 }
 
 func (db *appdbimpl) DeleteComment(authId int, commId int, mId int) error {
@@ -377,10 +424,9 @@ func (db *appdbimpl) DeleteComment(authId int, commId int, mId int) error {
 		return errors.New("comment does not belong to the specified message")
 	}
 
-	// 2. Verifica che l'utente faccia parte della conversazione del messaggio
 	query = `SELECT COUNT(*)
-    FROM messages m, users_conversations uc
-    WHERE m.id = ? AND m.conversation = uc.conversation AND uc.user = ?`
+	FROM messages m, users_conversations uc
+	WHERE m.id = ? AND m.conversation = uc.conversation AND uc.user = ?`
 
 	var exists int
 	err = db.c.QueryRow(query, mId, authId).Scan(&exists)
@@ -400,7 +446,6 @@ func (db *appdbimpl) DeleteComment(authId int, commId int, mId int) error {
 }
 
 func (db *appdbimpl) SeeReactions(authId int, mId int) ([]Comment, error) {
-	// 1. Verifica che il messaggio esista e recupera la conversazione associata
 	var conversationId int
 	queryMsg := `SELECT conversation FROM messages WHERE id = ?`
 	err := db.c.QueryRow(queryMsg, mId).Scan(&conversationId)
@@ -411,7 +456,6 @@ func (db *appdbimpl) SeeReactions(authId int, mId int) ([]Comment, error) {
 		return nil, err
 	}
 
-	// 2. Verifica che l'utente autenticato faccia parte della conversazione
 	inConversation, err := db.IsUserInConversation(authId, conversationId)
 	if err != nil {
 		return nil, err
@@ -420,7 +464,6 @@ func (db *appdbimpl) SeeReactions(authId int, mId int) ([]Comment, error) {
 		return nil, errors.New("the authenticated user is not in the conversation of the message")
 	}
 
-	// 3. Recupera tutti i commenti per quel messaggio
 	query := `SELECT id, text, message, user, username
 		FROM comments
 		WHERE message = ?`
@@ -493,7 +536,7 @@ func (db *appdbimpl) ReplyMessage(authId int, mId int, mess string, media multip
 	}
 
 	query := `INSERT INTO messages(message, media, conversation, user, replied_to)
-	VALUES (?, ?, ?, ?, ?) `
+	VALUES (?, ?, ?, ?, ?)`
 	var mediaValue interface{}
 	if relPath == "" {
 		mediaValue = nil
@@ -530,7 +573,6 @@ func (db *appdbimpl) ReplyMessage(authId int, mId int, mess string, media multip
 	ms.Sender = u
 
 	return ms, nil
-
 }
 
 // func (db *appdbimpl) ReplyMessage(authId int, mId int, mess string, media []string) (Message, error) {
@@ -553,6 +595,5 @@ func (db *appdbimpl) ReplyMessage(authId int, mId int, mess string, media multip
 // 	if err != nil {
 // 		return Message{}, err
 // 	}
-
 // }
 // DA CAMBIARE FUNZIONI E COSE PERCHE' E' STATO AGGIUNTO REPLY_TO

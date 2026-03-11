@@ -8,6 +8,7 @@ type Message struct {
 	Media        string
 	Replied_to   int
 	Is_forwarded bool
+	IsRead       bool
 	Timestamp    time.Time
 	Sender       User
 }

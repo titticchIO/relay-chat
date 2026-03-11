@@ -12,7 +12,7 @@ type AppDatabase interface {
 	// CreateUser(username string, file multipart.File, ext string) (User, error)
 	GetUsers() ([]User, error)
 	GetUsersByUsername(username string) ([]User, error)
-	GetConversation(id int) (Conversation, error)
+	GetConversation(authId int, id int) (Conversation, error)
 	GetMessageByID(id int) (Message, error)
 	IsUserInConversation(authId int, conversationId int) (bool, error)
 	SendMessage(cid int, mess string, file multipart.File, ext string, authId int) (Message, error)

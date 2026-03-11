@@ -57,6 +57,11 @@ const replyAuthor = computed(() => {
     return 'Messaggio originale';
 });
 const hasMessageText = computed(() => Boolean(props.message?.message?.trim()));
+const showReadReceipt = computed(() => isMine.value);
+const receiptLabel = computed(() => {
+    if (!showReadReceipt.value) return '';
+    return props.message?.isRead ? '✓✓' : '✓';
+});
 const formattedTimestamp = computed(() => {
     const raw = props.message?.timestamp;
     if (!raw) return '';
@@ -135,6 +140,8 @@ function requestDeleteMessage() {
                     aria-label="Elimina il messaggio" title="Elimina" @click="requestDeleteMessage">
                     ✖
                 </button>
+                <span v-if="receiptLabel" :class="['receipt', props.message?.isRead ? 'read' : 'sent']">{{ receiptLabel
+                    }}</span>
                 <p v-if="formattedTimestamp" class="timestamp">{{ formattedTimestamp }}</p>
             </div>
         </div>
@@ -305,5 +312,20 @@ function requestDeleteMessage() {
     text-align: right;
     line-height: 1;
     opacity: 0.75;
+}
+
+.receipt {
+    font-size: 0.68rem;
+    line-height: 1;
+    letter-spacing: -0.08em;
+    opacity: 0.9;
+}
+
+.receipt.read {
+    color: #bfdbfe;
+}
+
+.msg-row.other .receipt.read {
+    color: var(--color-primary);
 }
 </style>

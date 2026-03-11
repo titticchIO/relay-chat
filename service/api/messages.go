@@ -28,18 +28,16 @@ func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps ht
 	idString := ps.ByName("conversationId")
 	id, _ := strconv.Atoi(idString)
 	var c database.Conversation
-	c, err = rt.db.GetConversation(id)
+	c, err = rt.db.GetConversation(authId, id)
 	if err != nil {
-		http.Error(w, "Error fetching conversation: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	isParticipant, err := rt.db.IsUserInConversation(authId, c.Id)
-	if err != nil {
-		http.Error(w, "Error checking membership: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if !isParticipant {
-		http.Error(w, "Forbidden - You are not a participant of this conversation", http.StatusForbidden)
+		switch {
+		case errors.Is(err, database.ErrConversationNotFound):
+			http.Error(w, "Error fetching conversation: "+err.Error(), http.StatusNotFound)
+		case errors.Is(err, database.ErrConversationForbidden):
+			http.Error(w, "Forbidden - You are not a participant of this conversation", http.StatusForbidden)
+		default:
+			http.Error(w, "Error fetching conversation: "+err.Error(), http.StatusInternalServerError)
+		}
 		return
 	}
 

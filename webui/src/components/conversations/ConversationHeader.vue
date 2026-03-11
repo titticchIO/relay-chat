@@ -34,6 +34,22 @@ const conversationAvatar = computed(() => {
     );
     return other?.photoProfile?.image || '';
 });
+
+const groupMembersLabel = computed(() => {
+    if (props.conversation?.type !== 'group') {
+        return '';
+    }
+
+    const members = props.conversation?.members || props.conversation?.participants || [];
+    const names = members
+        .map((member) => {
+            if (!member?.username) return '';
+            return member.id === props.currentUserId ? 'Tu' : member.username;
+        })
+        .filter(Boolean);
+
+    return names.join(', ');
+});
 </script>
 
 <template>
@@ -41,14 +57,10 @@ const conversationAvatar = computed(() => {
         <img v-if="conversationAvatar" class="avatar" :src="conversationAvatar" :alt="conversationName" />
         <div class="meta">
             <p class="title">{{ conversationName }}</p>
+            <p v-if="groupMembersLabel" class="members">{{ groupMembersLabel }}</p>
         </div>
         <div v-if="conversation?.type === 'group'" class="edit-anchor">
-            <button
-                type="button"
-                class="edit-button"
-                aria-label="Gestisci gruppo"
-                @click="editGroup"
-            >
+            <button type="button" class="edit-button" aria-label="Gestisci gruppo" @click="editGroup">
                 <img :src="editButton" class="edit-button-icon" alt="" />
             </button>
         </div>
@@ -91,6 +103,17 @@ const conversationAvatar = computed(() => {
     margin: 0;
     font-weight: 700;
     color: var(--color-text-strong);
+    font-family: var(--font-family-base);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.members {
+    margin: 2px 0 0;
+    color: var(--color-text-muted, rgba(15, 23, 42, 0.68));
+    font-size: 0.78rem;
+    line-height: 1.3;
     font-family: var(--font-family-base);
     white-space: nowrap;
     overflow: hidden;
