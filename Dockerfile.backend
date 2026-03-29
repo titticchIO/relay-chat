@@ -1,0 +1,45 @@
+FROM golang:1.25.1-bookworm AS base
+
+WORKDIR /src/
+
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends gcc libc6-dev ca-certificates \
+	&& rm -rf /var/lib/apt/lists/*
+
+ENV GOTOOLCHAIN=go1.25.1
+
+
+FROM base AS dev
+
+CMD ["/bin/bash"]
+
+
+FROM base AS builder
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+RUN CGO_ENABLED=1 GOOS=linux go build -o /app/webapi ./cmd/webapi
+
+
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends ca-certificates \
+	&& rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app/
+
+COPY --from=builder /app/webapi ./
+COPY storage/standard /app/default-storage/standard
+COPY storage/standard /app/storage/standard
+
+RUN mkdir -p /app/data /app/storage/users /app/storage/groups /app/storage/conversations \
+	&& chmod -R a+rX /app/default-storage \
+	&& chmod -R a+rwX /app/data /app/storage
+
+EXPOSE 3000
+
+CMD ["/app/webapi"]

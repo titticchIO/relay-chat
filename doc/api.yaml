@@ -1,6 +1,6 @@
 openapi: 3.0.0
 servers:
-  - url: "http://localhost:3000/v1"
+  - url: "http://localhost:3000"
 info:
   title: Relay Chat
   description: Relay Chat REST API for private and group messaging
@@ -908,6 +908,10 @@ components:
           description: File allegati 
         reply:
           $ref: "#/components/schemas/ReplyPreview"
+        reactionsCount:
+          type: integer
+          minimum: 0
+          description: Number of reactions currently attached to the message
         isForwarded:
           type: boolean
           description: Whether the message was forwarded from another conversation
@@ -1052,19 +1056,6 @@ components:
           description: a single emoticon
       required: [emoticon]
 
-    Emoticon:
-      title: Emoticon
-      description: Represents a single emoji character used for reactions
-      type: object  #da sistemare per mettere solo emoticon
-      properties:
-        emoji:
-          type: string
-          minLength: 1
-          maxLength: 10
-          pattern: '^.+$'
-          description: a single emoticon
-      required: [emoji]
-
     Reaction:
       title: Reaction
       type: object
@@ -1074,7 +1065,11 @@ components:
           type: integer
           description: Id of the reaction
         emoticon:
-          $ref: "#/components/schemas/Emoticon"
+          type: string
+          minLength: 1
+          maxLength: 10
+          pattern: '^.+$'
+          description: a single emoticon
         messageId:
           type: integer
           description: Id of the message

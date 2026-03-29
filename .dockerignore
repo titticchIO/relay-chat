@@ -1,0 +1,19 @@
+.git
+**/.DS_Store
+
+# DB + backups
+relay-chat.db
+relay-chat.db.bak*
+
+# Go build artifacts
+**/*.exe
+**/*.out
+
+# Frontend
+webui/node_modules
+webui/dist
+
+# Local storage + runtime data
+storage/*
+!storage/standard/
+!storage/standard/**

@@ -4,7 +4,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
+	"os"
+	"path/filepath"
 )
 
 // AppDatabase is the high level interface for the DB
@@ -66,9 +69,11 @@ func New(db *sql.DB) (AppDatabase, error) {
 		CREATE TABLE users_conversations (
 			user INTEGER NOT NULL,
 			conversation INTEGER NOT NULL,
+			last_read_message INTEGER,
 			PRIMARY KEY (user, conversation),
 			FOREIGN KEY (user) REFERENCES users(id) ON DELETE CASCADE,
-			FOREIGN KEY (conversation) REFERENCES conversations(id) ON DELETE CASCADE
+			FOREIGN KEY (conversation) REFERENCES conversations(id) ON DELETE CASCADE,
+			FOREIGN KEY (last_read_message) REFERENCES messages(id) ON DELETE SET NULL
 		);
 		CREATE TABLE messages (
 			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -102,9 +107,107 @@ func New(db *sql.DB) (AppDatabase, error) {
 		}
 	}
 
+	if err := ensureDefaultStorageAssets(); err != nil {
+		return nil, fmt.Errorf("error ensuring default storage assets: %w", err)
+	}
+
+	if err := ensureDefaultUserPhotos(db); err != nil {
+		return nil, fmt.Errorf("error ensuring default profile photos: %w", err)
+	}
+
+	if err := ensureDefaultGroupPhotos(db); err != nil {
+		return nil, fmt.Errorf("error ensuring default group photos: %w", err)
+	}
+
 	return &appdbimpl{
 		c: db,
 	}, nil
+}
+
+func ensureDefaultStorageAssets() error {
+	for _, relPath := range []string{DefaultProfilePhotoPath, DefaultGroupPhotoPath} {
+		if err := ensureDefaultStorageAsset(relPath); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func ensureDefaultStorageAsset(relPath string) error {
+	normalizedRelPath := filepath.FromSlash(relPath)
+	dstPath := filepath.Join("storage", normalizedRelPath)
+	if _, err := os.Stat(dstPath); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("stat %s: %w", dstPath, err)
+	}
+
+	srcPath, err := findFirstExistingPath(
+		filepath.Join("default-storage", normalizedRelPath),
+		filepath.Join("storage", normalizedRelPath),
+	)
+	if err != nil {
+		return fmt.Errorf("locating default asset %s: %w", relPath, err)
+	}
+
+	if err := copyFile(srcPath, dstPath); err != nil {
+		return fmt.Errorf("copying %s to %s: %w", srcPath, dstPath, err)
+	}
+
+	return nil
+}
+
+func findFirstExistingPath(paths ...string) (string, error) {
+	for _, path := range paths {
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	return "", os.ErrNotExist
+}
+
+func copyFile(srcPath string, dstPath string) error {
+	src, err := os.Open(srcPath)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+
+	if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
+		return err
+	}
+
+	dst, err := os.Create(dstPath)
+	if err != nil {
+		return err
+	}
+	defer dst.Close()
+
+	if _, err := io.Copy(dst, src); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func ensureDefaultUserPhotos(db *sql.DB) error {
+	_, err := db.Exec(`
+		UPDATE users
+		SET photoProfile = ?
+		WHERE photoProfile IS NULL OR TRIM(photoProfile) = ''
+	`, DefaultProfilePhotoPath)
+	return err
+}
+
+func ensureDefaultGroupPhotos(db *sql.DB) error {
+	_, err := db.Exec(`
+		UPDATE conversations
+		SET groupPhoto = ?
+		WHERE type = 'group' AND (groupPhoto IS NULL OR TRIM(groupPhoto) = '')
+	`, DefaultGroupPhotoPath)
+	return err
 }
 
 func (db *appdbimpl) Ping() error {

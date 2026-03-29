@@ -1,21 +1,27 @@
 package database
 
 import (
+	"database/sql"
+	"errors"
 	"io"
 	"mime/multipart"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/gofrs/uuid"
 )
 
 const (
 	DefaultProfilePhotoPath = "standard/profile_photo.png"
+	DefaultGroupPhotoPath   = "standard/group_photo.png"
 
 	QueryU = `SELECT id, username, photoProfile
 	FROM users WHERE id = ?`
 )
+
+var ErrUsernameAlreadyInUse = errors.New("nome utente già in uso")
 
 // func (db *appdbimpl) CreateUser(username string, file multipart.File, ext string) (User, error) {
 // 	res, err := db.c.Exec("INSERT INTO users (username, photoProfile) VALUES (?, ?)", username, "")
@@ -112,11 +118,25 @@ func (db *appdbimpl) GetUsersByUsername(username string) ([]User, error) {
 }
 
 func (db *appdbimpl) SetMyUserName(authId int, newUsername string) (User, error) {
+	var existingUserID int
+	err := db.c.QueryRow("SELECT id FROM users WHERE username = ?", newUsername).Scan(&existingUserID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		// Username disponibile.
+	case err != nil:
+		return User{}, err
+	case existingUserID != authId:
+		return User{}, ErrUsernameAlreadyInUse
+	}
+
 	query := `UPDATE users
 	SET username = ?
 	WHERE id = ?`
-	_, err := db.c.Exec(query, newUsername, authId)
+	_, err = db.c.Exec(query, newUsername, authId)
 	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed: users.username") {
+			return User{}, ErrUsernameAlreadyInUse
+		}
 		return User{}, err
 	}
 

@@ -46,14 +46,15 @@ type NewConversation struct {
 }
 
 type MessageResponse struct {
-	Id          int                   `json:"id"`
-	Message     string                `json:"message,omitempty"`
-	Media       []ImageURI            `json:"media,omitempty"`
-	Reply       *ReplyPreviewResponse `json:"reply,omitempty"`
-	IsForwarded bool                  `json:"isForwarded"`
-	IsRead      bool                  `json:"isRead"`
-	Timestamp   time.Time             `json:"timestamp"`
-	Sender      UserResponse          `json:"sender"`
+	Id             int                   `json:"id"`
+	Message        string                `json:"message,omitempty"`
+	Media          []ImageURI            `json:"media,omitempty"`
+	Reply          *ReplyPreviewResponse `json:"reply,omitempty"`
+	ReactionsCount int                   `json:"reactionsCount"`
+	IsForwarded    bool                  `json:"isForwarded"`
+	IsRead         bool                  `json:"isRead"`
+	Timestamp      time.Time             `json:"timestamp"`
+	Sender         UserResponse          `json:"sender"`
 }
 
 type ReplyPreviewResponse struct {
@@ -89,11 +90,11 @@ type ConversationPreviewResponse struct {
 }
 
 type CommentResponse struct {
-	Id        int              `json:"id"`
-	Emoticon  EmoticonResponse `json:"emoticon"`
-	MessageID int              `json:"messageId"`
-	User      int              `json:"user"`
-	Username  string           `json:"username"`
+	Id        int    `json:"id"`
+	Emoticon  string `json:"emoticon"`
+	MessageID int    `json:"messageId"`
+	User      int    `json:"user"`
+	Username  string `json:"username"`
 }
 
 type ForwardedMessageItemResponse struct {
@@ -103,10 +104,6 @@ type ForwardedMessageItemResponse struct {
 
 type forwardedMessagesResponse struct {
 	ForwardedMessages []ForwardedMessageItemResponse `json:"forwardedMessages"`
-}
-
-type EmoticonResponse struct {
-	Emoji string `json:"emoji"`
 }
 
 type commentsListResponse struct {
@@ -180,13 +177,14 @@ func mapReplyPreviewResponse(replyID int, messagesByID map[int]database.Message)
 
 func mapMessageResponseWithReplyLookup(m database.Message, messagesByID map[int]database.Message) MessageResponse {
 	resp := MessageResponse{
-		Id:          m.Id,
-		Message:     m.Message,
-		Timestamp:   m.Timestamp,
-		Reply:       mapReplyPreviewResponse(m.Replied_to, messagesByID),
-		IsForwarded: m.Is_forwarded,
-		IsRead:      m.IsRead,
-		Sender:      mapUserResponse(m.Sender),
+		Id:             m.Id,
+		Message:        m.Message,
+		Timestamp:      m.Timestamp,
+		Reply:          mapReplyPreviewResponse(m.Replied_to, messagesByID),
+		ReactionsCount: m.ReactionsCount,
+		IsForwarded:    m.Is_forwarded,
+		IsRead:         m.IsRead,
+		Sender:         mapUserResponse(m.Sender),
 	}
 	if m.Media != "" {
 		resp.Media = []ImageURI{{Image: toImageURL(m.Media)}}
@@ -287,10 +285,8 @@ func mapConversationsPreviewResponse(conversations []database.ConversationPrevie
 
 func mapCommentResponse(c database.Comment) CommentResponse {
 	return CommentResponse{
-		Id: c.Id,
-		Emoticon: EmoticonResponse{
-			Emoji: c.Emoticon,
-		},
+		Id:        c.Id,
+		Emoticon:  c.Emoticon,
 		MessageID: c.Message,
 		User:      c.User,
 		Username:  c.Username,

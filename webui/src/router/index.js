@@ -14,4 +14,17 @@ const router = createRouter({
 	]
 })
 
+router.beforeEach((to) => {
+	const token = sessionStorage.getItem("token")
+	const isAuthenticated = Boolean(token && token.trim())
+
+	if (to.path === "/me/conversations" && !isAuthenticated) {
+		return "/"
+	}
+
+	if (to.path === "/" && isAuthenticated) {
+		return "/me/conversations"
+	}
+})
+
 export default router

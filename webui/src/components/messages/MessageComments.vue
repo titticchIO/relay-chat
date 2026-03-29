@@ -1,6 +1,6 @@
 <script setup>
 import axios from '../../services/axios.js';
-import { ref, watch, computed } from 'vue';
+import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
     message: { type: Object, required: true }
@@ -10,11 +10,16 @@ const comments = ref([])
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
+const commentsPollInFlight = ref(false)
+
+const COMMENTS_POLL_INTERVAL_MS = 1000
+const COMMENTS_POLL_INTERVAL_HIDDEN_MS = 1000
+let commentsPollTimer = null
 
 const emojiChoices = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🙏']
 const currentUserId = computed(() => Number(sessionStorage.getItem('token') || 0))
 const myComment = computed(() => comments.value.find((comment) => comment.user === currentUserId.value) || null)
-const selectedEmoji = computed(() => myComment.value?.emoticon?.emoji || '')
+const selectedEmoji = computed(() => myComment.value?.emoticon || '')
 const orderedComments = computed(() => {
     const mine = []
     const others = []
@@ -38,9 +43,11 @@ function formatCommentUser(comment) {
         : (comment.username || `Utente #${comment.user}`)
 }
 
-async function loadComments() {
+async function loadComments({ showLoading = true } = {}) {
     if (!props.message?.id) return
-    loading.value = true
+    if (showLoading) {
+        loading.value = true
+    }
     error.value = ''
     try {
         const token = sessionStorage.getItem('token')
@@ -53,18 +60,79 @@ async function loadComments() {
         error.value = err.response?.data?.message || 'Errore nel caricamento commenti'
     }
     finally {
-        loading.value = false
+        if (showLoading) {
+            loading.value = false
+        }
     }
 
+}
+
+function stopCommentsPolling() {
+    if (commentsPollTimer) {
+        window.clearTimeout(commentsPollTimer)
+        commentsPollTimer = null
+    }
+}
+
+function getCommentsPollInterval() {
+    return document.hidden ? COMMENTS_POLL_INTERVAL_HIDDEN_MS : COMMENTS_POLL_INTERVAL_MS
+}
+
+function scheduleCommentsPolling() {
+    stopCommentsPolling()
+    if (!props.message?.id) return
+    commentsPollTimer = window.setTimeout(pollComments, getCommentsPollInterval())
+}
+
+async function pollComments() {
+    if (!props.message?.id) return
+
+    if (commentsPollInFlight.value || saving.value) {
+        scheduleCommentsPolling()
+        return
+    }
+
+    commentsPollInFlight.value = true
+    try {
+        await loadComments({ showLoading: false })
+    } finally {
+        commentsPollInFlight.value = false
+        scheduleCommentsPolling()
+    }
 }
 
 watch(
     () => props.message?.id,
     () => {
-        loadComments()
+        stopCommentsPolling()
+        comments.value = []
+        loadComments({ showLoading: true })
+        scheduleCommentsPolling()
     },
     { immediate: true }
 )
+
+onBeforeUnmount(() => {
+    stopCommentsPolling()
+    document.removeEventListener("visibilitychange", handleVisibilityChange)
+})
+
+function handleVisibilityChange() {
+    stopCommentsPolling()
+
+    if (document.hidden) {
+        scheduleCommentsPolling()
+        return
+    }
+
+    loadComments({ showLoading: false }).finally(() => {
+        scheduleCommentsPolling()
+    })
+}
+
+onMounted(() => {
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+})
 
 async function selectEmoji(emoji) {
     if (!props.message?.id || saving.value) return
@@ -81,11 +149,12 @@ async function selectEmoji(emoji) {
     try {
         const headers = { Authorization: `Bearer ${token}` }
         const currentComment = myComment.value
-        const currentEmoji = currentComment?.emoticon?.emoji || ''
+        const currentEmoji = currentComment?.emoticon || ''
 
         if (currentComment && currentEmoji === emoji) {
             await axios.delete(`/me/messages/${props.message.id}/comments/${currentComment.id}`, { headers })
             await loadComments()
+            scheduleCommentsPolling()
             return
         }
 
@@ -100,6 +169,7 @@ async function selectEmoji(emoji) {
         )
 
         await loadComments()
+        scheduleCommentsPolling()
     } catch (err) {
         error.value = err.response?.data?.message || 'Errore durante il salvataggio della reazione'
     } finally {
@@ -122,7 +192,7 @@ async function selectEmoji(emoji) {
             <p v-else-if="!comments.length">Nessun commento.</p>
             <ul v-else class="comments-list">
                 <li v-for="comment in orderedComments" :key="comment.id" :class="{ mine: isMyComment(comment) }">
-                    <span class="emoji">{{ comment.emoticon?.emoji }}</span>
+                    <span class="emoji">{{ comment.emoticon }}</span>
                     <span class="user">{{ formatCommentUser(comment) }}</span>
                     <span v-if="isMyComment(comment)" class="you-badge">la tua</span>
                 </li>
@@ -224,6 +294,7 @@ async function selectEmoji(emoji) {
 .emoji {
     font-size: 1rem;
     line-height: 1;
+    font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
 
 .user {

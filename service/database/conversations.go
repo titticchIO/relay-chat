@@ -9,9 +9,17 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/gofrs/uuid"
 )
+
+func normalizeGroupPhotoPath(path string) string {
+	if strings.TrimSpace(path) == "" {
+		return DefaultGroupPhotoPath
+	}
+	return path
+}
 
 const (
 	ConversationTypePrivate = "private"
@@ -24,10 +32,54 @@ const (
 )
 
 func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, error) {
-	query := `SELECT c.id, c.type, c.groupName, c.groupPhoto
-	FROM conversations c, users_conversations uc
-	WHERE uc.conversation = c.id AND uc.user = ?`
-	rows, err := db.c.Query(query, authId)
+	query := `SELECT c.id, c.type, c.groupName, c.groupPhoto,
+		(
+			SELECT u.username
+			FROM users u
+			JOIN users_conversations uc_other ON uc_other.user = u.id
+			WHERE uc_other.conversation = c.id AND uc_other.user != ?
+			LIMIT 1
+		) AS private_name,
+		(
+			SELECT u.photoProfile
+			FROM users u
+			JOIN users_conversations uc_other ON uc_other.user = u.id
+			WHERE uc_other.conversation = c.id AND uc_other.user != ?
+			LIMIT 1
+		) AS private_photo,
+		(
+			SELECT CASE
+				WHEN COALESCE(m.media, '') != '' THEN
+					CASE
+						WHEN COALESCE(m.message, '') != '' THEN '📷 ' || m.message
+						ELSE '📷 Foto'
+					END
+				ELSE COALESCE(m.message, '')
+			END
+			FROM messages m
+			WHERE m.conversation = c.id
+			ORDER BY m.created_at DESC, m.id DESC
+			LIMIT 1
+		) AS last_message,
+		(
+			SELECT u.username
+			FROM messages m
+			JOIN users u ON u.id = m.user
+			WHERE m.conversation = c.id
+			ORDER BY m.created_at DESC, m.id DESC
+			LIMIT 1
+		) AS last_sender,
+		(
+			SELECT m.created_at
+			FROM messages m
+			WHERE m.conversation = c.id
+			ORDER BY m.created_at DESC, m.id DESC
+			LIMIT 1
+		) AS last_timestamp
+	FROM conversations c
+	JOIN users_conversations uc ON uc.conversation = c.id
+	WHERE uc.user = ?`
+	rows, err := db.c.Query(query, authId, authId, authId)
 	if err != nil {
 		return nil, err
 	}
@@ -36,50 +88,45 @@ func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, erro
 		var p ConversationPreview
 		var t string
 		var groupName, groupPhoto sql.NullString
-		err := rows.Scan(&p.Id, &t, &groupName, &groupPhoto)
+		var privateName, privatePhoto sql.NullString
+		var lastMessage, lastSender sql.NullString
+		var lastTimestamp sql.NullTime
+		err := rows.Scan(
+			&p.Id,
+			&t,
+			&groupName,
+			&groupPhoto,
+			&privateName,
+			&privatePhoto,
+			&lastMessage,
+			&lastSender,
+			&lastTimestamp,
+		)
 		if err != nil {
 			return nil, err
 		}
 
-		// 2. Logica per assegnare Nome e Foto
 		switch t {
 		case ConversationTypeGroup:
 			p.Name = groupName.String
-			p.ConversationPhoto = groupPhoto.String
+			p.ConversationPhoto = normalizeGroupPhotoPath(groupPhoto.String)
 		case ConversationTypePrivate:
-			queryU := `SELECT u.username, u.photoProfile
-			FROM users u, users_conversations uc
-			WHERE u.id = uc.user AND uc.conversation = ? AND uc.user != ?`
-			err = db.c.QueryRow(queryU, p.Id, authId).Scan(&p.Name, &p.ConversationPhoto)
-		}
-		if err != nil {
-			return nil, err
-		}
-		var mediaString, lastMess sql.NullString
-		queryM := `SELECT m.message, m.media, m.created_at, u.username
-		FROM messages m, users u
-		WHERE m.conversation = ? AND m.user = u.id
-		ORDER BY created_at DESC
-		LIMIT 1`
-		err = db.c.QueryRow(queryM, p.Id).Scan(&lastMess, &mediaString, &p.Timestamp, &p.LastSender)
-		if err != nil {
-			// Gestisci il caso in cui non ci sono messaggi (es. chat vuota)
-			p.LastMessage = ""
-			// return nil, err // O continua senza errore
-		} else {
-			// Logica di concatenazione
-			if mediaString.Valid && mediaString.String != "[]" && mediaString.String != "" {
-				prefix := "📷 " // Emoji macchina fotografica
-
-				if lastMess.Valid && lastMess.String != "" {
-					// CONCATENAZIONE QUI:
-					p.LastMessage = prefix + lastMess.String
-				} else {
-					p.LastMessage = "📷 Foto"
-				}
-			} else {
-				p.LastMessage = lastMess.String
+			if privateName.Valid {
+				p.Name = privateName.String
 			}
+			if privatePhoto.Valid {
+				p.ConversationPhoto = privatePhoto.String
+			}
+		}
+
+		if lastMessage.Valid {
+			p.LastMessage = lastMessage.String
+		}
+		if lastSender.Valid {
+			p.LastSender = lastSender.String
+		}
+		if lastTimestamp.Valid {
+			p.Timestamp = lastTimestamp.Time
 		}
 
 		cp = append(cp, p)
@@ -166,9 +213,7 @@ func (db *appdbimpl) NewPrivateConversation(authId int, otherId int) (PrivateCon
 }
 
 func (db *appdbimpl) NewGroupConversation(authId int, userIds []int, groupName string, groupPhoto string) (GroupConversation, error) {
-	if groupPhoto == "" {
-		groupPhoto = "standard/group_photo.png"
-	}
+	groupPhoto = normalizeGroupPhotoPath(groupPhoto)
 
 	queryC := `INSERT INTO conversations(type, groupName, groupPhoto)
 	VALUES("group", ?, ?)`
@@ -205,7 +250,7 @@ func (db *appdbimpl) NewGroupConversation(authId int, userIds []int, groupName s
 	gc.Id = int(cid)
 	gc.TypeC = "group"
 	gc.GroupName = groupName
-	gc.GroupPhoto = groupPhoto
+	gc.GroupPhoto = normalizeGroupPhotoPath(groupPhoto)
 	gc.Participants = ul
 	return gc, nil
 }
@@ -272,7 +317,7 @@ func (db *appdbimpl) LeaveGroup(authId int, cid int) (GroupConversation, error) 
 		Id:           cid,
 		TypeC:        "group",
 		GroupName:    groupName.String,
-		GroupPhoto:   groupPhoto.String,
+		GroupPhoto:   normalizeGroupPhotoPath(groupPhoto.String),
 		Participants: participants,
 	}
 
@@ -334,7 +379,7 @@ func (db *appdbimpl) SetGroupName(authId int, cid int, newName string) (GroupCon
 		Id:           cid,
 		TypeC:        "group",
 		GroupName:    newName,
-		GroupPhoto:   gphoto.String,
+		GroupPhoto:   normalizeGroupPhotoPath(gphoto.String),
 		Participants: participants,
 	}
 	return gc, nil
@@ -396,7 +441,7 @@ func (db *appdbimpl) AddToGroup(authId int, cid int, userIds []int) (GroupConver
 		Id:           cid,
 		TypeC:        "group",
 		GroupName:    gName.String,
-		GroupPhoto:   gphoto.String,
+		GroupPhoto:   normalizeGroupPhotoPath(gphoto.String),
 		Participants: participants,
 	}
 	return gc, nil
@@ -474,7 +519,7 @@ func (db *appdbimpl) SetGroupPhoto(authId int, cid int, file multipart.File, ext
 		Id:           cid,
 		TypeC:        "group",
 		GroupName:    gName.String,
-		GroupPhoto:   gphoto.String,
+		GroupPhoto:   normalizeGroupPhotoPath(gphoto.String),
 		Participants: participants,
 	}
 	return gc, nil

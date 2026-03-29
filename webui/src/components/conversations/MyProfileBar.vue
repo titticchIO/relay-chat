@@ -82,6 +82,11 @@ function applyProfileUpdate(raw) {
     localProfile.value = { ...updated }
     sessionStorage.setItem('username', updated.username)
     sessionStorage.setItem('photoProfile', updated.photoProfile?.image || '')
+    localStorage.setItem('relay-chat:profile-updated', JSON.stringify({
+        userId: updated.id,
+        username: updated.username,
+        at: Date.now()
+    }))
     emit('profile-updated', updated)
 }
 

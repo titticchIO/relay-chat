@@ -57,6 +57,8 @@ const replyAuthor = computed(() => {
     return 'Messaggio originale';
 });
 const hasMessageText = computed(() => Boolean(props.message?.message?.trim()));
+const reactionsCount = computed(() => Number(props.message?.reactionsCount || 0));
+const hasReactions = computed(() => reactionsCount.value > 0);
 const showReadReceipt = computed(() => isMine.value);
 const receiptLabel = computed(() => {
     if (!showReadReceipt.value) return '';
@@ -132,9 +134,11 @@ function requestDeleteMessage() {
                     title="Inoltra" @click="forwardMessage">
                     ➔
                 </button>
-                <button type="button" class="reply-forward-comment-delete" aria-label="Commenta il messaggio"
-                    title="Commenta" @click.stop="commentMessage">
+                <button type="button" :class="['reply-forward-comment-delete', 'comment-action', { 'has-reactions': hasReactions }]"
+                    :aria-label="hasReactions ? `Commenta il messaggio, ${reactionsCount} reazioni presenti` : 'Commenta il messaggio'"
+                    :title="hasReactions ? `Commenta (${reactionsCount} reazioni)` : 'Commenta'" @click.stop="commentMessage">
                     ☻
+                    <span v-if="hasReactions" class="reaction-indicator" aria-hidden="true"></span>
                 </button>
                 <button v-if="isMine" type="button" class="reply-forward-comment-delete delete-action"
                     aria-label="Elimina il messaggio" title="Elimina" @click="requestDeleteMessage">
@@ -284,6 +288,7 @@ function requestDeleteMessage() {
 }
 
 .reply-forward-comment-delete {
+    position: relative;
     border: 0;
     background: transparent;
     color: inherit;
@@ -296,6 +301,25 @@ function requestDeleteMessage() {
 
 .reply-forward-comment-delete:hover {
     opacity: 1;
+}
+
+.comment-action.has-reactions {
+    opacity: 1;
+}
+
+.reaction-indicator {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ef4444;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+}
+
+.msg-row.other .reaction-indicator {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-surface-hover) 82%, var(--color-accent) 18%);
 }
 
 .delete-action {

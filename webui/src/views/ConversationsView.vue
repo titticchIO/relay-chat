@@ -18,8 +18,10 @@ const profile = ref({
         : null
 })
 
-const CONVERSATIONS_POLL_INTERVAL_MS = 5000
-const CONVERSATION_POLL_INTERVAL_MS = 1500
+const CONVERSATIONS_POLL_INTERVAL_MS = 1000
+const CONVERSATIONS_POLL_INTERVAL_HIDDEN_MS = 1000
+const CONVERSATION_POLL_INTERVAL_MS = 1000
+const CONVERSATION_POLL_INTERVAL_HIDDEN_MS = 1000
 
 let conversationsPollTimer = null
 const conversationsPollInFlight = ref(false)
@@ -52,13 +54,17 @@ function stopConversationsPolling() {
     }
 }
 
+function getConversationsPollInterval() {
+    return document.hidden ? CONVERSATIONS_POLL_INTERVAL_HIDDEN_MS : CONVERSATIONS_POLL_INTERVAL_MS
+}
+
 function scheduleConversationsPolling() {
     stopConversationsPolling()
-    conversationsPollTimer = window.setTimeout(pollConversations, CONVERSATIONS_POLL_INTERVAL_MS)
+    conversationsPollTimer = window.setTimeout(pollConversations, getConversationsPollInterval())
 }
 
 async function pollConversations() {
-    if (conversationsPollInFlight.value || document.hidden) {
+    if (conversationsPollInFlight.value) {
         scheduleConversationsPolling()
         return
     }
@@ -112,16 +118,20 @@ function stopConversationPolling() {
     }
 }
 
+function getConversationPollInterval() {
+    return document.hidden ? CONVERSATION_POLL_INTERVAL_HIDDEN_MS : CONVERSATION_POLL_INTERVAL_MS
+}
+
 function scheduleConversationPolling() {
     stopConversationPolling()
-    conversationPollTimer = window.setTimeout(pollConversation, CONVERSATION_POLL_INTERVAL_MS)
+    conversationPollTimer = window.setTimeout(pollConversation, getConversationPollInterval())
 }
 
 async function pollConversation() {
     const conversationId = selectedConversationId.value
     if (!conversationId) return
 
-    if (conversationPollInFlight.value || document.hidden) {
+    if (conversationPollInFlight.value) {
         scheduleConversationPolling()
         return
     }
@@ -153,7 +163,16 @@ async function refreshActiveData() {
 }
 
 function handleVisibilityChange() {
-    if (document.hidden) return
+    stopConversationsPolling()
+    stopConversationPolling()
+
+    if (document.hidden) {
+        scheduleConversationsPolling()
+        if (selectedConversationId.value) {
+            scheduleConversationPolling()
+        }
+        return
+    }
 
     refreshActiveData().finally(() => {
         scheduleConversationsPolling()

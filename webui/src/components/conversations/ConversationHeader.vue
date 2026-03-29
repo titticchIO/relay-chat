@@ -13,6 +13,8 @@ function editGroup() {
     emit("edit-group", props.conversation);
 }
 
+const defaultGroupAvatar = '/storage/standard/group_photo.png';
+
 const conversationName = computed(() => {
     if (props.conversation?.type === "group") {
         return props.conversation.groupName || "Gruppo";
@@ -26,7 +28,7 @@ const conversationName = computed(() => {
 
 const conversationAvatar = computed(() => {
     if (props.conversation?.type === 'group') {
-        return props.conversation?.groupPhoto?.image || '';
+        return props.conversation?.groupPhoto?.image || defaultGroupAvatar;
     }
 
     const other = (props.conversation?.participants || []).find(

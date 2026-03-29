@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/titticchIO/relay-chat/service/api/reqcontext"
@@ -181,6 +182,10 @@ func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps http
 	var u database.User
 	u, err = rt.db.SetMyUserName(id, input.Username)
 	if err != nil {
+		if errors.Is(err, database.ErrUsernameAlreadyInUse) {
+			http.Error(w, "Nome utente già in uso", http.StatusConflict)
+			return
+		}
 		http.Error(w, "Error changing username: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

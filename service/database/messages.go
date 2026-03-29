@@ -132,7 +132,9 @@ func (db *appdbimpl) GetConversation(authId int, id int) (Conversation, error) {
 		c.GroupName = groupName.String
 	}
 	if groupPhoto.Valid {
-		c.GroupPhoto = groupPhoto.String
+		c.GroupPhoto = normalizeGroupPhotoPath(groupPhoto.String)
+	} else if c.Type == ConversationTypeGroup {
+		c.GroupPhoto = DefaultGroupPhotoPath
 	}
 
 	var lastIncomingMessageID sql.NullInt64
@@ -164,9 +166,13 @@ func (db *appdbimpl) GetConversation(authId int, id int) (Conversation, error) {
 		return Conversation{}, err
 	}
 
-	queryM := `SELECT id, message, media, created_at, replied_to, is_forwarded
-	FROM messages WHERE conversation = ?
-	ORDER BY created_at ASC, id ASC`
+	queryM := `SELECT m.id, m.message, m.media, m.created_at, m.replied_to, m.is_forwarded,
+		u.id, u.username, u.photoProfile,
+		(SELECT COUNT(*) FROM comments c WHERE c.message = m.id) AS reactions_count
+	FROM messages m
+	JOIN users u ON u.id = m.user
+	WHERE m.conversation = ?
+	ORDER BY m.created_at ASC, m.id ASC`
 	rows, err := db.c.Query(queryM, id)
 	if err != nil {
 		return Conversation{}, err
@@ -179,8 +185,20 @@ func (db *appdbimpl) GetConversation(authId int, id int) (Conversation, error) {
 		var messageString sql.NullString
 		var mediaString sql.NullString
 		var repliedTo sql.NullInt64
+		var senderPhoto sql.NullString
 		var isForwarded int
-		err2 := rows.Scan(&m.Id, &messageString, &mediaString, &m.Timestamp, &repliedTo, &isForwarded)
+		err2 := rows.Scan(
+			&m.Id,
+			&messageString,
+			&mediaString,
+			&m.Timestamp,
+			&repliedTo,
+			&isForwarded,
+			&m.Sender.Id,
+			&m.Sender.Username,
+			&senderPhoto,
+			&m.ReactionsCount,
+		)
 		if err2 != nil {
 			return Conversation{}, err2
 		}
@@ -200,16 +218,9 @@ func (db *appdbimpl) GetConversation(authId int, id int) (Conversation, error) {
 			m.Media = ""
 		}
 
-		var u User
-		queryU := `SELECT u.id, u.username, u.photoProfile
-		FROM messages m
-		JOIN users u ON u.id = m.user
-		WHERE m.id = ?`
-		err3 := db.c.QueryRow(queryU, m.Id).Scan(&u.Id, &u.Username, &u.PhotoProfile)
-		if err3 != nil {
-			return Conversation{}, err3
+		if senderPhoto.Valid {
+			m.Sender.PhotoProfile = senderPhoto.String
 		}
-		m.Sender = u
 		m.IsRead = m.Sender.Id == authId && otherParticipantsCount > 0 && minOtherParticipantsLastRead.Valid && int64(m.Id) <= minOtherParticipantsLastRead.Int64
 		ms = append(ms, m)
 	}
@@ -251,10 +262,11 @@ func (db *appdbimpl) GetMessageByID(id int) (Message, error) {
 	var repliedTo sql.NullInt64
 	var senderID int
 
-	query := `SELECT id, message, media, created_at, replied_to, is_forwarded, user
+	query := `SELECT id, message, media, created_at, replied_to, is_forwarded, user,
+		(SELECT COUNT(*) FROM comments c WHERE c.message = messages.id) AS reactions_count
 	FROM messages WHERE id = ?`
 	var isForwarded int
-	err := db.c.QueryRow(query, id).Scan(&m.Id, &messageString, &mediaString, &m.Timestamp, &repliedTo, &isForwarded, &senderID)
+	err := db.c.QueryRow(query, id).Scan(&m.Id, &messageString, &mediaString, &m.Timestamp, &repliedTo, &isForwarded, &senderID, &m.ReactionsCount)
 	if err != nil {
 		return Message{}, err
 	}

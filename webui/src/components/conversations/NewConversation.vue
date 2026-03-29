@@ -11,18 +11,78 @@ const groupPhotoFile = ref(null)
 const groupPhotoPreviewUrl = ref("")
 const saving = ref(false)
 const error = ref("")
+const usersPollInFlight = ref(false)
+
+const USERS_POLL_INTERVAL_MS = 1000
+let usersPollTimer = null
 
 
 async function getUsers() {
     try {
         const token = sessionStorage.getItem("token")
         const res = await axios.get("/users", {
+            params: { _ts: Date.now() },
             headers: { Authorization: `Bearer ${token}` }
         })
         users.value = Array.isArray(res.data?.users) ? res.data.users : []
     } catch (err) {
         console.error("Error fetching users:", err)
     }
+}
+
+function stopUsersPolling() {
+    if (usersPollTimer) {
+        window.clearTimeout(usersPollTimer)
+        usersPollTimer = null
+    }
+}
+
+function scheduleUsersPolling() {
+    stopUsersPolling()
+    usersPollTimer = window.setTimeout(pollUsers, USERS_POLL_INTERVAL_MS)
+}
+
+async function pollUsers() {
+    if (usersPollInFlight.value) {
+        scheduleUsersPolling()
+        return
+    }
+
+    usersPollInFlight.value = true
+    try {
+        await getUsers()
+    } finally {
+        usersPollInFlight.value = false
+        scheduleUsersPolling()
+    }
+}
+
+function handleVisibilityChange() {
+    stopUsersPolling()
+
+    if (document.hidden) {
+        scheduleUsersPolling()
+        return
+    }
+
+    getUsers().finally(() => {
+        scheduleUsersPolling()
+    })
+}
+
+function handleWindowFocus() {
+    handleVisibilityChange()
+}
+
+function handleStorageEvent(event) {
+    if (event.key !== "relay-chat:profile-updated") {
+        return
+    }
+
+    stopUsersPolling()
+    getUsers().finally(() => {
+        scheduleUsersPolling()
+    })
 }
 
 function addSelectedUser(user) {
@@ -127,9 +187,17 @@ async function createConversation() {
 
 onMounted(() => {
     getUsers()
+    scheduleUsersPolling()
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    window.addEventListener("focus", handleWindowFocus)
+    window.addEventListener("storage", handleStorageEvent)
 })
 
 onBeforeUnmount(() => {
+    stopUsersPolling()
+    document.removeEventListener("visibilitychange", handleVisibilityChange)
+    window.removeEventListener("focus", handleWindowFocus)
+    window.removeEventListener("storage", handleStorageEvent)
     if (groupPhotoPreviewUrl.value) {
         URL.revokeObjectURL(groupPhotoPreviewUrl.value)
     }

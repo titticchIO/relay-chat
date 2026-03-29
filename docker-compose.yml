@@ -1,0 +1,32 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      target: runtime
+    container_name: relay-chat-backend
+    ports:
+      - "3000:3000"
+    environment:
+      - CFG_DB_FILENAME=/app/data/relay-chat.db
+      - CFG_WEB_API_HOST=0.0.0.0:3000
+    volumes:
+      - db_data:/app/data
+      - storage_data:/app/storage
+    restart: always
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      target: runtime
+    container_name: relay-chat-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    restart: always
+
+volumes:
+  db_data:
+  storage_data:

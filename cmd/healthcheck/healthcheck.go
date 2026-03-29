@@ -1,7 +1,7 @@
 /*
 Healthcheck is a simple program that sends an HTTP request to the local host (self) to a configured port number.
 It's used in environment where you need a simple probe for health checks (e.g., an empty container in docker).
-The probe URL is http://localhost:3000/liveness . Only the port can be changed.
+The probe URL is derived at runtime using the configured port and the loopback address.
 
 Usage:
 
@@ -25,8 +25,11 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 )
 
 func main() {
@@ -34,7 +37,13 @@ func main() {
 
 	flag.Parse()
 
-	res, err := http.Get(fmt.Sprintf("http://localhost:%d/liveness", *port))
+	probeURL := (&url.URL{
+		Scheme: "http",
+		Host:   net.JoinHostPort(net.IPv4(127, 0, 0, 1).String(), strconv.Itoa(*port)),
+		Path:   "/liveness",
+	}).String()
+
+	res, err := http.Get(probeURL)
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err.Error())
 		os.Exit(1)
