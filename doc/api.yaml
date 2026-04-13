@@ -194,7 +194,7 @@ paths:
       tags: [Messages]
       operationId: sendMessage
       summary: Send a message
-      description: Send a message with text and/or media files (images, videos)
+      description: Send a message with text and/or one optional image file in the multipart field `photo`
       requestBody:
         required: true
         content:
@@ -320,7 +320,7 @@ paths:
       tags: [Messages]
       operationId: replyMessage
       summary: Reply to a message
-      description: Reply to a message sending text and/or one media file
+      description: Reply to a message sending text and/or one optional image file in the multipart field `photo`
       requestBody:
         required: true
         content:
@@ -472,7 +472,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Forbidden - user is not a group admin
+          description: Forbidden - user is not a member of the group
           content:
             application/json:
               schema:
@@ -522,7 +522,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Forbidden - user is not a group admin
+          description: Forbidden - user is not a member of the group
           content:
             application/json:
               schema:
@@ -597,8 +597,12 @@ paths:
       summary: Leave the group
       description: The authenticated user leave the group
       responses:
-        "204":
-          description: Left group (or group deleted if last member)
+        "200":
+          description: Updated group membership after the authenticated user leaves
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupConversation"
         "400":
           description: Cannot leave a private conversation
           content:
@@ -607,17 +611,12 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Forbidden - user not a member or must transfer admin role first
+          description: Forbidden - user is not a member of the group
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "404":
           description: Group not found
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "409":
-          description: Conflict - cannot leave while being sole admin with other members present
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -660,68 +659,6 @@ paths:
             $ref: "#/components/responses/Unauthorized"
           "500":
             $ref: "#/components/responses/InternalServerError"
-
-    # post:   
-    #   tags: [Users]
-    #   operationId: createUser
-    #   security: []
-    #   summary: create a user
-    #   description: Create the user
-    #   requestBody:
-    #     description: Dati dell'utente da creare
-    #     required: true
-    #     content:
-    #       multipart/form-data:
-    #         schema:
-    #           $ref: "#/components/schemas/UserToBeCreated"
-
-    #   responses:
-    #     "201":
-    #       description: User created successfully
-    #       content:
-    #         application/json:
-    #           schema:
-    #             $ref: "#/components/schemas/UserInfo"
-    #     "400":
-    #       $ref: "#/components/responses/BadRequest"
-    #     "409":
-    #       description: Username already exists
-    #       content:
-    #         application/json:
-    #           schema:
-    #             $ref: "#/components/schemas/Error"
-    #     "500":
-    #       $ref: "#/components/responses/InternalServerError"
-
-
-  # /users/{userId}:
-  #   parameters:
-  #     - $ref: "#/components/parameters/UserId"
-  #   get:
-  #     tags: [Users]
-  #     operationId: getUserInfo
-  #     summary: return the user information
-  #     description:
-  #       Return the information about the user (username, 
-  #       profile photo, bio)
-  #     responses: 
-  #       "200":
-  #         description: User information returned successfully
-  #         content:
-  #           application/json:
-  #             schema:
-  #               $ref: "#/components/schemas/UserInfo"
-  #       "401":
-  #         $ref: "#/components/responses/Unauthorized"
-  #       "404":
-  #         description: User not found
-  #         content:
-  #           application/json:
-  #             schema:
-  #               $ref: "#/components/schemas/Error"
-  #       "500":
-  #         $ref: "#/components/responses/InternalServerError"
-
 
 
   /session/login:
@@ -799,16 +736,15 @@ components:
       properties:
         image: 
           type: string
-          format: url
           minLength: 1
           maxLength: 2048
-          pattern: '^https?://.+'
-          description: URL of the image
+          pattern: '^(https?://.+|/storage/.+)$'
+          description: Absolute URL or relative /storage path of the image
       required : [image]
 
     MessageToBeSent:
       title: MessageToBeSent
-      description: Payload for sending a new message (text and/or media)
+      description: Payload for sending a new message (text and/or one image)
       type: object
       properties:
         message:
@@ -818,23 +754,16 @@ components:
           maxLength: 5000
           pattern: '^.*$'
           example: "Ciao"
-        media:
-          type: array
-          items: 
-            type: string
-            format: binary
-            description: Media to be sent
-            minLength: 1
-            maxLength: 10485760
-          minItems: 1
-          maxItems: 10
-          description: File allegati (immagini, video)
+        photo:
+          type: string
+          format: binary
+          description: Optional image attachment (JPEG, PNG, GIF, or WebP, max 10 MB)
       additionalProperties: false
       minProperties: 1
 
     ReplyMessageToBeSent:
       title: ReplyMessageToBeSent
-      description: Payload for replying to a message (text and/or one media file)
+      description: Payload for replying to a message (text and/or one image)
       type: object
       properties:
         message:
@@ -844,17 +773,10 @@ components:
           maxLength: 5000
           pattern: '^.*$'
           example: "Risposta"
-        media:
-          type: array
-          items:
-            type: string
-            format: binary
-            description: Media to be sent
-            minLength: 1
-            maxLength: 10485760
-          minItems: 1
-          maxItems: 1
-          description: Un solo file allegato (attualmente supportato uno solo)
+        photo:
+          type: string
+          format: binary
+          description: Optional image attachment (JPEG, PNG, GIF, or WebP, max 10 MB)
       additionalProperties: false
       minProperties: 1
 
@@ -902,10 +824,10 @@ components:
         media:
           type: array
           minItems: 0
-          maxItems: 10
+          maxItems: 1
           items: 
             $ref: "#/components/schemas/ImageUri"
-          description: File allegati 
+          description: Optional image attachment
         reply:
           $ref: "#/components/schemas/ReplyPreview"
         reactionsCount:
@@ -915,6 +837,9 @@ components:
         isForwarded:
           type: boolean
           description: Whether the message was forwarded from another conversation
+        isRead:
+          type: boolean
+          description: Whether the message has been read by the other participant(s)
         timestamp:
           type: string
           format: date-time
@@ -924,9 +849,9 @@ components:
           example: "2025-11-13T14:30:00Z"
         sender:   
           $ref: "#/components/schemas/UserInfo" 
-      required: [id, isForwarded, timestamp, sender]
+      required: [id, reactionsCount, isForwarded, isRead, timestamp, sender]
       additionalProperties: false
-      minProperties: 4
+      minProperties: 6
 
     ConversationBase:
       title: Conversation
@@ -1150,7 +1075,10 @@ components:
           pattern: '^[a-zA-Z0-9 _-]+$'
           description: Required only if type=group
         groupPhoto:
-          $ref: "#/components/schemas/PhotoUpload"
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: Optional existing group photo path or URL. Frontend uploads new images later with PUT /me/conversations/{conversationId}/group_photo
       required: [type, userIds]
       oneOf:
         - properties:

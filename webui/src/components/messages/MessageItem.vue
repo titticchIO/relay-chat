@@ -9,7 +9,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["reply", "forward", "comment", "delete"]);
 
-const isMine = computed(() => props.message?.sender?.id === props.currentUserId);
+const isMine = computed(() => props.message?.sender?.id === props.currentUserId); // controlla se è mio
 const showSender = computed(() => props.conversationType === 'group' && !isMine.value);
 const replyData = computed(() => {
     if (props.message?.reply) {
@@ -60,7 +60,7 @@ const hasMessageText = computed(() => Boolean(props.message?.message?.trim()));
 const reactionsCount = computed(() => Number(props.message?.reactionsCount || 0));
 const hasReactions = computed(() => reactionsCount.value > 0);
 const showReadReceipt = computed(() => isMine.value);
-const receiptLabel = computed(() => {
+const receiptLabel = computed(() => {  // mostra ✓ per inviato e ✓✓ per letto, solo se è un mio messaggio
     if (!showReadReceipt.value) return '';
     return props.message?.isRead ? '✓✓' : '✓';
 });
@@ -134,9 +134,11 @@ function requestDeleteMessage() {
                     title="Inoltra" @click="forwardMessage">
                     ➔
                 </button>
-                <button type="button" :class="['reply-forward-comment-delete', 'comment-action', { 'has-reactions': hasReactions }]"
+                <button type="button"
+                    :class="['reply-forward-comment-delete', 'comment-action', { 'has-reactions': hasReactions }]"
                     :aria-label="hasReactions ? `Commenta il messaggio, ${reactionsCount} reazioni presenti` : 'Commenta il messaggio'"
-                    :title="hasReactions ? `Commenta (${reactionsCount} reazioni)` : 'Commenta'" @click.stop="commentMessage">
+                    :title="hasReactions ? `Commenta (${reactionsCount} reazioni)` : 'Commenta'"
+                    @click.stop="commentMessage">
                     ☻
                     <span v-if="hasReactions" class="reaction-indicator" aria-hidden="true"></span>
                 </button>
@@ -145,7 +147,7 @@ function requestDeleteMessage() {
                     ✖
                 </button>
                 <span v-if="receiptLabel" :class="['receipt', props.message?.isRead ? 'read' : 'sent']">{{ receiptLabel
-                    }}</span>
+                }}</span>
                 <p v-if="formattedTimestamp" class="timestamp">{{ formattedTimestamp }}</p>
             </div>
         </div>

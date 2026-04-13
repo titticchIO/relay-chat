@@ -108,8 +108,8 @@ func (nc *NewConversation) Validate() error {
 		}
 	}
 
-	// Nota: groupPhoto nello schema è PhotoUpload (multipart/form-data).
-	// Qui è string/placeholder: valida separatamente nell’endpoint dedicato se usi upload.
+	// groupPhoto nel payload di creazione è solo una stringa opzionale.
+	// Il caricamento binario della foto passa invece dall'endpoint dedicato group_photo.
 
 	return nil
 }
