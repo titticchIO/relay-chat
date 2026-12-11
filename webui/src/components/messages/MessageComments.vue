@@ -12,9 +12,14 @@ const saving = ref(false)
 const error = ref('')
 const commentsPollInFlight = ref(false)
 
-const COMMENTS_POLL_INTERVAL_MS = 1000
-const COMMENTS_POLL_INTERVAL_HIDDEN_MS = 1000
+const COMMENTS_POLL_INTERVAL_MS = 1500
 let commentsPollTimer = null
+
+function extractErrorMessage(err, fallback) {
+    const data = err?.response?.data
+    if (typeof data === "string" && data.trim()) return data.trim()
+    return data?.error || data?.message || fallback
+}
 
 const emojiChoices = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🙏']
 const currentUserId = computed(() => Number(sessionStorage.getItem('token') || 0))
@@ -57,7 +62,7 @@ async function loadComments({ showLoading = true } = {}) {
         comments.value = Array.isArray(res.data?.comments) ? res.data.comments : []
     }
     catch (err) {
-        error.value = err.response?.data?.message || 'Errore nel caricamento commenti'
+        error.value = extractErrorMessage(err, 'Errore nel caricamento commenti')
     }
     finally {
         if (showLoading) {
@@ -74,18 +79,14 @@ function stopCommentsPolling() {
     }
 }
 
-function getCommentsPollInterval() {
-    return document.hidden ? COMMENTS_POLL_INTERVAL_HIDDEN_MS : COMMENTS_POLL_INTERVAL_MS
-}
-
 function scheduleCommentsPolling() {
     stopCommentsPolling()
-    if (!props.message?.id) return
-    commentsPollTimer = window.setTimeout(pollComments, getCommentsPollInterval())
+    if (!props.message?.id || document.hidden) return
+    commentsPollTimer = window.setTimeout(pollComments, COMMENTS_POLL_INTERVAL_MS)
 }
 
 async function pollComments() {
-    if (!props.message?.id) return
+    if (!props.message?.id || document.hidden) return
 
     if (commentsPollInFlight.value || saving.value) {
         scheduleCommentsPolling()
@@ -106,8 +107,9 @@ watch(
     () => {
         stopCommentsPolling()
         comments.value = []
-        loadComments({ showLoading: true })
-        scheduleCommentsPolling()
+        loadComments({ showLoading: true }).finally(() => {
+            scheduleCommentsPolling()
+        })
     },
     { immediate: true }
 )
@@ -121,7 +123,6 @@ function handleVisibilityChange() {
     stopCommentsPolling()
 
     if (document.hidden) {
-        scheduleCommentsPolling()
         return
     }
 
@@ -171,7 +172,7 @@ async function selectEmoji(emoji) {
         await loadComments()
         scheduleCommentsPolling()
     } catch (err) {
-        error.value = err.response?.data?.message || 'Errore durante il salvataggio della reazione'
+        error.value = extractErrorMessage(err, 'Errore durante il salvataggio della reazione')
     } finally {
         saving.value = false
     }

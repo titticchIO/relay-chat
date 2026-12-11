@@ -20,3 +20,8 @@
     --color-error-border: #fda4af;
 
 }
+
+html,
+body {
+    margin: 0;
+}

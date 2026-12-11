@@ -66,7 +66,7 @@ const emit = defineEmits(["select"])
 
 </template>
 
-<style>
+<style scoped>
 .convbutton {
     appearance: none;
     background: var(--color-surface-page);

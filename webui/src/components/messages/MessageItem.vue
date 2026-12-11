@@ -122,7 +122,7 @@ function requestDeleteMessage() {
                 <p class="reply-author">{{ replyAuthor }}</p>
                 <p class="reply-text">{{ replyPreviewText }}</p>
             </div>
-            <p class="text">{{ props.message.message }}</p>
+            <p v-if="hasMessageText" class="text">{{ props.message.message }}</p>
             <img v-if="props.message.media?.length" class="message-media" :class="{ 'no-text': !hasMessageText }"
                 :src="props.message.media[0].image" alt="Media allegata" />
             <div class="meta-row">

@@ -18,13 +18,17 @@ const profile = ref({
         : null
 })
 
-const CONVERSATIONS_POLL_INTERVAL_MS = 1000
-const CONVERSATIONS_POLL_INTERVAL_HIDDEN_MS = 1000
-const CONVERSATION_POLL_INTERVAL_MS = 1000
-const CONVERSATION_POLL_INTERVAL_HIDDEN_MS = 1000
+const CONVERSATIONS_POLL_INTERVAL_MS = 2000
+const CONVERSATION_POLL_INTERVAL_MS = 1500
 
 let conversationsPollTimer = null
 const conversationsPollInFlight = ref(false)
+
+function extractErrorMessage(err, fallback) {
+    const data = err?.response?.data
+    if (typeof data === "string" && data.trim()) return data.trim()
+    return data?.error || data?.message || fallback
+}
 
 async function fetchConversations({ showLoading = true } = {}) {
     if (showLoading) loadingList.value = true
@@ -40,7 +44,8 @@ async function fetchConversations({ showLoading = true } = {}) {
 
     }
     catch (err) {
-
+        error.value = extractErrorMessage(err, "Errore nel caricamento delle conversazioni")
+        console.error("Error fetching conversations:", err)
     }
     finally {
         if (showLoading) loadingList.value = false
@@ -54,16 +59,14 @@ function stopConversationsPolling() {
     }
 }
 
-function getConversationsPollInterval() {
-    return document.hidden ? CONVERSATIONS_POLL_INTERVAL_HIDDEN_MS : CONVERSATIONS_POLL_INTERVAL_MS
-}
-
 function scheduleConversationsPolling() {
     stopConversationsPolling()
-    conversationsPollTimer = window.setTimeout(pollConversations, getConversationsPollInterval())
+    if (document.hidden) return
+    conversationsPollTimer = window.setTimeout(pollConversations, CONVERSATIONS_POLL_INTERVAL_MS)
 }
 
 async function pollConversations() {
+    if (document.hidden) return
     if (conversationsPollInFlight.value) {
         scheduleConversationsPolling()
         return
@@ -98,7 +101,8 @@ async function fetchConversation(conversationId, { showLoading = true } = {}) {
         }
     }
     catch (err) {
-
+        error.value = extractErrorMessage(err, "Errore nel caricamento della conversazione")
+        console.error("Error fetching conversation:", err)
     }
     finally {
         if (showLoading) loadingList.value = false
@@ -118,18 +122,16 @@ function stopConversationPolling() {
     }
 }
 
-function getConversationPollInterval() {
-    return document.hidden ? CONVERSATION_POLL_INTERVAL_HIDDEN_MS : CONVERSATION_POLL_INTERVAL_MS
-}
-
 function scheduleConversationPolling() {
     stopConversationPolling()
-    conversationPollTimer = window.setTimeout(pollConversation, getConversationPollInterval())
+    // Non esegue polling a tab nascosta per evitare false conferme di lettura
+    if (document.hidden || !selectedConversationId.value) return
+    conversationPollTimer = window.setTimeout(pollConversation, CONVERSATION_POLL_INTERVAL_MS)
 }
 
 async function pollConversation() {
     const conversationId = selectedConversationId.value
-    if (!conversationId) return
+    if (!conversationId || document.hidden) return
 
     if (conversationPollInFlight.value) {
         scheduleConversationPolling()
@@ -167,10 +169,6 @@ function handleVisibilityChange() {
     stopConversationPolling()
 
     if (document.hidden) {
-        scheduleConversationsPolling()
-        if (selectedConversationId.value) {
-            scheduleConversationPolling()
-        }
         return
     }
 
@@ -243,9 +241,17 @@ async function sendMessage(payload) {
             }
             selectedConv.value.messages.push(normalizedMessage)
         }
+        const preview = conversations.value.find((c) => c.id === conversationId)
+        if (preview) {
+            const mapped = mapPreviewFromMessage(normalizedMessage)
+            preview.lastMessage = mapped.lastMessage
+            preview.lastSender = mapped.lastSender
+            preview.timestamp = mapped.timestamp
+        }
     }
     catch (err) {
-
+        error.value = extractErrorMessage(err, "Errore durante l'invio del messaggio")
+        console.error("Error sending message:", err)
     }
 }
 
@@ -292,7 +298,8 @@ async function deleteMessage(payload) {
         }
     }
     catch (err) {
-
+        error.value = extractErrorMessage(err, "Errore durante l'eliminazione del messaggio")
+        console.error("Error deleting message:", err)
     }
 }
 

@@ -28,6 +28,12 @@ const props = defineProps({
 })
 const emit = defineEmits(["renamed", "members-added", "photo-updated", "left-group"])
 
+function extractErrorMessage(err, fallback) {
+    const data = err?.response?.data
+    if (typeof data === "string" && data.trim()) return data.trim()
+    return data?.error || data?.message || fallback
+}
+
 function clearPhotoSelection() {
     if (photoPreviewUrl.value) {
         URL.revokeObjectURL(photoPreviewUrl.value)
@@ -154,7 +160,7 @@ async function editName() {
         renaming.value = false
     }
     catch (err) {
-        error.value = err.response?.data?.message || "Errore nel cambio nome gruppo"
+        error.value = extractErrorMessage(err, "Errore nel cambio nome gruppo")
     }
     finally {
         saving.value = false
@@ -217,7 +223,7 @@ async function addToGroup() {
         adding.value = false
     }
     catch (err) {
-        addError.value = err.response?.data?.message || "Errore nell'aggiunta al gruppo"
+        addError.value = extractErrorMessage(err, "Errore nell'aggiunta al gruppo")
     }
     finally {
         addingSaving.value = false
@@ -261,10 +267,7 @@ async function setGroupPhoto() {
         clearPhotoSelection()
     }
     catch (err) {
-        const data = err.response?.data
-        photoError.value = typeof data === "string"
-            ? data.trim()
-            : data?.message || "Errore nel cambio foto gruppo"
+        photoError.value = extractErrorMessage(err, "Errore nel cambio foto gruppo")
     }
     finally {
         photoSaving.value = false
@@ -295,7 +298,7 @@ async function leaveGroup() {
         emit("left-group", { conversationId })
     }
     catch (err) {
-        leaveError.value = err.response?.data?.message || "Errore durante l'uscita dal gruppo"
+        leaveError.value = extractErrorMessage(err, "Errore durante l'uscita dal gruppo")
     }
     finally {
         leaving.value = false

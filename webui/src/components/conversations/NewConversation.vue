@@ -7,6 +7,7 @@ const emit = defineEmits(["close", "created"])
 const users = ref([]);
 const selectedUsers = ref([])
 const groupName = ref("")
+const groupPhotoInput = ref(null)
 const groupPhotoFile = ref(null)
 const groupPhotoPreviewUrl = ref("")
 const saving = ref(false)
@@ -39,10 +40,12 @@ function stopUsersPolling() {
 
 function scheduleUsersPolling() {
     stopUsersPolling()
+    if (document.hidden) return
     usersPollTimer = window.setTimeout(pollUsers, USERS_POLL_INTERVAL_MS)
 }
 
 async function pollUsers() {
+    if (document.hidden) return
     if (usersPollInFlight.value) {
         scheduleUsersPolling()
         return
@@ -61,7 +64,6 @@ function handleVisibilityChange() {
     stopUsersPolling()
 
     if (document.hidden) {
-        scheduleUsersPolling()
         return
     }
 
@@ -96,7 +98,7 @@ function addSelectedUser(user) {
 }
 
 function handleGroupPhotoChange(event) {
-    const file = event.target.files?.[0] || null
+    const file = event?.target?.files?.[0] || null
     groupPhotoFile.value = file
 
     if (groupPhotoPreviewUrl.value) {
@@ -106,6 +108,8 @@ function handleGroupPhotoChange(event) {
 
     if (file) {
         groupPhotoPreviewUrl.value = URL.createObjectURL(file)
+    } else if (groupPhotoInput.value) {
+        groupPhotoInput.value.value = ""
     }
 }
 
@@ -171,14 +175,22 @@ async function createConversation() {
                 }
             } catch (uploadErr) {
                 console.error("Error uploading group photo:", uploadErr)
-                error.value = uploadErr.response?.data || "Conversazione creata, ma il caricamento della foto del gruppo e fallito"
+                const data = uploadErr.response?.data
+                error.value = typeof data === "string" && data.trim()
+                    ? data.trim()
+                    : "Conversazione creata, ma il caricamento della foto del gruppo è fallito"
+                emit("created", createdConversation)
+                return
             }
         }
 
         emit("created", createdConversation)
         emit("close")
     } catch (err) {
-        error.value = err.response?.data || "Errore nella creazione della conversazione"
+        const data = err.response?.data
+        error.value = typeof data === "string" && data.trim()
+            ? data.trim()
+            : data?.error || data?.message || "Errore nella creazione della conversazione"
         console.error("Error creating conversation:", err)
     } finally {
         saving.value = false
@@ -237,7 +249,7 @@ onBeforeUnmount(() => {
                         placeholder="Inserisci il nome del gruppo" />
 
                     <label for="group-photo" class="field-label photo-label">Foto gruppo</label>
-                    <input id="group-photo" type="file" class="photo-input" accept="image/*"
+                    <input ref="groupPhotoInput" id="group-photo" type="file" class="photo-input" accept="image/*"
                         @change="handleGroupPhotoChange" />
 
                     <div v-if="groupPhotoPreviewUrl || groupPhotoFile" class="photo-preview-row">

@@ -28,17 +28,22 @@ async function doLogin() {
 
 <template>
     <div class="contenitore">
-        <h2 id="t1">Inserisci il tuo username:</h2>
-        <input id="input" type="text" v-model="username" />
-        <button id="b1" @click="doLogin">Fai login</button>
-        <p v-if="loginError" class="login-error">{{ loginError }}</p>
+        <form class="login-form" @submit.prevent="doLogin">
+            <h2 id="t1">Inserisci il tuo username:</h2>
+            <input id="input" type="text" v-model="username" />
+            <button id="b1" type="submit">Fai login</button>
+            <p v-if="loginError" class="login-error">{{ loginError }}</p>
+        </form>
     </div>
 </template>
 
-<style>
-html,
-body {
-    margin: 0;
+<style scoped>
+.login-form {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    gap: 15px;
 }
 
 .contenitore {

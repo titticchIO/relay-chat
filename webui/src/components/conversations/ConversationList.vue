@@ -15,7 +15,6 @@ const props = defineProps({
 const emit = defineEmits(["select", "profile-updated", "conversation-created"])
 
 function handleConversationCreated(conversation) {
-    newConversation.value = false
     emit('conversation-created', conversation)
 }
 </script>
@@ -40,7 +39,7 @@ function handleConversationCreated(conversation) {
     </div>
 </template>
 
-<style>
+<style scoped>
 .barralaterale {
     position: relative;
     width: clamp(280px, 30vw, 420px);

@@ -80,7 +80,10 @@ async function forwardMessage() {
         messageId.value = null
     }
     catch (err) {
-        error.value = err.response?.data?.message || "Errore nell'inoltro del messaggio"
+        const data = err.response?.data
+        error.value = typeof data === "string" && data.trim()
+            ? data.trim()
+            : data?.error || data?.message || "Errore nell'inoltro del messaggio"
     }
     finally {
         saving.value = false
@@ -157,6 +160,15 @@ watch(
         showGroupManagement.value = false;
         closeComments();
         await scrollToBottom();
+    }
+);
+
+watch(
+    () => props.conversation?.messages?.length ?? 0,
+    async (newLen, oldLen) => {
+        if (newLen > oldLen) {
+            await scrollToBottom();
+        }
     }
 );
 
