@@ -69,7 +69,7 @@ paths:
       summary: Changes the profile photo
       description: changes the profile photo of the logged user
       requestBody:
-        description: Profile photo as base64 encoded string
+        description: Profile photo uploaded as multipart form-data (JPEG, PNG, GIF, or WebP, max 5 MB)
         required: true
         content:
           multipart/form-data:
