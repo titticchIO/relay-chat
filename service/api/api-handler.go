@@ -2,7 +2,29 @@ package api
 
 import (
 	"net/http"
+	"os"
 )
+
+type noDirListingFS struct {
+	fs http.FileSystem
+}
+
+func (n noDirListingFS) Open(name string) (http.File, error) {
+	f, err := n.fs.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	stat, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if stat.IsDir() {
+		_ = f.Close()
+		return nil, os.ErrNotExist
+	}
+	return f, nil
+}
 
 // Handler returns an instance of httprouter.Router that handle APIs registered here
 func (rt *_router) Handler() http.Handler {
@@ -27,7 +49,7 @@ func (rt *_router) Handler() http.Handler {
 	rt.router.POST("/me/messages/:messageId/reply", rt.wrap(rt.replyMessage))
 	rt.router.POST("/session/login", rt.wrap(rt.doLogin))
 	// Special routes
-	rt.router.ServeFiles("/storage/*filepath", http.Dir("storage"))
+	rt.router.ServeFiles("/storage/*filepath", noDirListingFS{fs: http.Dir("storage")})
 	rt.router.GET("/liveness", rt.liveness)
 
 	return rt.router

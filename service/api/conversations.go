@@ -105,7 +105,11 @@ func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprou
 		return
 	}
 	cidString := ps.ByName("conversationId")
-	cid, _ := strconv.Atoi(cidString)
+	cid, err := strconv.Atoi(cidString)
+	if err != nil || cid <= 0 {
+		http.Error(w, "Invalid conversationId", http.StatusBadRequest)
+		return
+	}
 	gc, err := rt.db.LeaveGroup(id, cid)
 	if err != nil {
 		http.Error(w, "Error leaving group: "+err.Error(), http.StatusInternalServerError)
@@ -130,7 +134,11 @@ func (rt *_router) setGroupName(w http.ResponseWriter, r *http.Request, ps httpr
 		return
 	}
 	cidString := ps.ByName("conversationId")
-	cid, _ := strconv.Atoi(cidString)
+	cid, err := strconv.Atoi(cidString)
+	if err != nil || cid <= 0 {
+		http.Error(w, "Invalid conversationId", http.StatusBadRequest)
+		return
+	}
 	var input struct {
 		Name string `json:"groupName"`
 	}
@@ -168,17 +176,23 @@ func (rt *_router) addToGroup(w http.ResponseWriter, r *http.Request, ps httprou
 		return
 	}
 	cidString := ps.ByName("conversationId")
-	cid, _ := strconv.Atoi(cidString)
+	cid, err := strconv.Atoi(cidString)
+	if err != nil || cid <= 0 {
+		http.Error(w, "Invalid conversationId", http.StatusBadRequest)
+		return
+	}
 	var input struct {
 		UserIds []int `json:"userIds"`
 	}
 	err = json.NewDecoder(r.Body).Decode(&input)
 	if err != nil {
-		http.Error(w, "Invalid request body: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+		return
 	}
 	err = validateUserIds(input.UserIds)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 	gc, err := rt.db.AddToGroup(id, cid, input.UserIds)
 	if err != nil {
@@ -204,7 +218,11 @@ func (rt *_router) setGroupPhoto(w http.ResponseWriter, r *http.Request, ps http
 		return
 	}
 	cidString := ps.ByName("conversationId")
-	cid, _ := strconv.Atoi(cidString)
+	cid, err := strconv.Atoi(cidString)
+	if err != nil || cid <= 0 {
+		http.Error(w, "Invalid conversationId", http.StatusBadRequest)
+		return
+	}
 	file, _, ext, err := parseAndValidateMultipartImage(w, r, "photo", 5<<20)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

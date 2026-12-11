@@ -14,9 +14,6 @@ type Message struct {
 	Sender         User
 }
 
-// da fare una struct unica dove mettere tutti i campi poi nell'api conversations
-// verranno create due struct diverse
-
 type Conversation struct {
 	Id           int
 	Messages     []Message

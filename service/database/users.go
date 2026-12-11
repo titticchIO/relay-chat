@@ -48,25 +48,14 @@ var ErrUsernameAlreadyInUse = errors.New("nome utente già in uso")
 // }
 
 func (db *appdbimpl) DoLogin(username string) (User, error) {
-	query := `SELECT COUNT(*)
-	FROM users WHERE username = ?`
-	var exists int
-	err := db.c.QueryRow(query, username).Scan(&exists)
-	if err != nil {
+	query := `INSERT OR IGNORE INTO users (username, photoProfile) VALUES (?, ?)`
+	if _, err := db.c.Exec(query, username, DefaultProfilePhotoPath); err != nil {
 		return User{}, err
-	}
-	if exists == 0 {
-		query = `INSERT INTO users (username, photoProfile) VALUES (?, ?)`
-		_, err := db.c.Exec(query, username, DefaultProfilePhotoPath)
-		if err != nil {
-			return User{}, err
-		}
 	}
 	query = `SELECT id, username, photoProfile
 	FROM users WHERE username = ?`
 	var u User
-	err = db.c.QueryRow(query, username).Scan(&u.Id, &u.Username, &u.PhotoProfile)
-	if err != nil {
+	if err := db.c.QueryRow(query, username).Scan(&u.Id, &u.Username, &u.PhotoProfile); err != nil {
 		return User{}, err
 	}
 	return u, nil
@@ -77,6 +66,7 @@ func (db *appdbimpl) GetUsers() ([]User, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 
 	var users []User
 	for rows.Next() {
@@ -101,6 +91,7 @@ func (db *appdbimpl) GetUsersByUsername(username string) ([]User, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	var users []User
 	for rows.Next() {
 		var u User
@@ -129,10 +120,16 @@ func (db *appdbimpl) SetMyUserName(authId int, newUsername string) (User, error)
 		return User{}, ErrUsernameAlreadyInUse
 	}
 
+	tx, err := db.c.Begin()
+	if err != nil {
+		return User{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	query := `UPDATE users
 	SET username = ?
 	WHERE id = ?`
-	_, err = db.c.Exec(query, newUsername, authId)
+	_, err = tx.Exec(query, newUsername, authId)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed: users.username") {
 			return User{}, ErrUsernameAlreadyInUse
@@ -143,13 +140,16 @@ func (db *appdbimpl) SetMyUserName(authId int, newUsername string) (User, error)
 	query = `UPDATE comments
 	SET username = ?
 	WHERE user = ?`
-	if _, err = db.c.Exec(query, newUsername, authId); err != nil {
+	if _, err = tx.Exec(query, newUsername, authId); err != nil {
 		return User{}, err
 	}
 
 	var u User
-	err = db.c.QueryRow(QueryU, authId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
+	err = tx.QueryRow(QueryU, authId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
 	if err != nil {
+		return User{}, err
+	}
+	if err = tx.Commit(); err != nil {
 		return User{}, err
 	}
 	return u, nil

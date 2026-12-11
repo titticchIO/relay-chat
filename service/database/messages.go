@@ -347,10 +347,16 @@ func (db *appdbimpl) CommentMessage(authId int, mId int, emoji string) (Comment,
 }
 
 func (db *appdbimpl) DeleteMessage(authId int, mId int) error {
+	tx, err := db.c.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	query := `SELECT COUNT(*)
 	FROM messages WHERE user = ? AND id = ?`
 	var exists int
-	err := db.c.QueryRow(query, authId, mId).Scan(&exists)
+	err = tx.QueryRow(query, authId, mId).Scan(&exists)
 	if err != nil {
 		return err
 	}
@@ -358,12 +364,25 @@ func (db *appdbimpl) DeleteMessage(authId int, mId int) error {
 		return errors.New("the authenticated user is not the sender of the message or the message doesn't exist")
 	}
 
-	query = `DELETE FROM messages WHERE id = ?`
-	_, err = db.c.Exec(query, mId)
-	if err != nil {
+	// Sposta last_read_message al messaggio precedente per non azzerare lo storico di lettura
+	updateReadQuery := `UPDATE users_conversations
+	SET last_read_message = (
+		SELECT MAX(m.id)
+		FROM messages m
+		WHERE m.conversation = users_conversations.conversation
+			AND m.id < ?
+			AND m.user != users_conversations.user
+	)
+	WHERE last_read_message = ?`
+	if _, err = tx.Exec(updateReadQuery, mId, mId); err != nil {
 		return err
 	}
-	return nil
+
+	query = `DELETE FROM messages WHERE id = ?`
+	if _, err = tx.Exec(query, mId); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (db *appdbimpl) ForwardMessage(authId int, mId int, cIds []int) (ForwardedMessage, error) {
@@ -391,12 +410,18 @@ func (db *appdbimpl) ForwardMessage(authId int, mId int, cIds []int) (ForwardedM
 	query = `SELECT message, media
 	FROM messages WHERE id = ?`
 	var message sql.NullString
-	var media []byte
+	var media sql.NullString
 
 	err = db.c.QueryRow(query, mId).Scan(&message, &media)
 	if err != nil {
 		return ForwardedMessage{}, err
 	}
+
+	tx, err := db.c.Begin()
+	if err != nil {
+		return ForwardedMessage{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
 
 	queryIns := `INSERT INTO messages(message, media, conversation, user, is_forwarded)
 	    VALUES (?, ?, ?, ?, 1)`
@@ -405,7 +430,7 @@ func (db *appdbimpl) ForwardMessage(authId int, mId int, cIds []int) (ForwardedM
 		Items: make([]ForwardedMessageItem, 0, len(cIds)),
 	}
 	for _, cId := range cIds {
-		res, err := db.c.Exec(queryIns, message, media, cId, authId)
+		res, err := tx.Exec(queryIns, message, media, cId, authId)
 		if err != nil {
 			return ForwardedMessage{}, err
 		}
@@ -418,6 +443,9 @@ func (db *appdbimpl) ForwardMessage(authId int, mId int, cIds []int) (ForwardedM
 			MessageID:      int(lastInsertID),
 		})
 	}
+	if err = tx.Commit(); err != nil {
+		return ForwardedMessage{}, err
+	}
 	return forwarded, nil
 }
 
@@ -426,7 +454,7 @@ func (db *appdbimpl) DeleteComment(authId int, commId int, mId int) error {
 	query := `SELECT message FROM comments WHERE id = ? AND user = ?`
 	err := db.c.QueryRow(query, commId, authId).Scan(&dbMessageId)
 	if err != nil {
-		if !errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return errors.New("comment not found or user not authorized to delete it")
 		}
 		return err

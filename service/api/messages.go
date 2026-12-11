@@ -26,7 +26,11 @@ func (rt *_router) getConversation(w http.ResponseWriter, r *http.Request, ps ht
 		return
 	}
 	idString := ps.ByName("conversationId")
-	id, _ := strconv.Atoi(idString)
+	id, err := strconv.Atoi(idString)
+	if err != nil || id <= 0 {
+		http.Error(w, "Invalid conversationId", http.StatusBadRequest)
+		return
+	}
 	var c database.Conversation
 	c, err = rt.db.GetConversation(authId, id)
 	if err != nil {
@@ -76,7 +80,7 @@ func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httpro
 	}
 	cidString := ps.ByName("conversationId")
 	cid, err := strconv.Atoi(cidString)
-	if err != nil {
+	if err != nil || cid <= 0 {
 		http.Error(w, "Invalid conversationId", http.StatusBadRequest)
 		return
 	}
@@ -165,7 +169,11 @@ func (rt *_router) commentMessage(w http.ResponseWriter, r *http.Request, ps htt
 		return
 	}
 	midString := ps.ByName("messageId")
-	mId, _ := strconv.Atoi(midString)
+	mId, err := strconv.Atoi(midString)
+	if err != nil || mId <= 0 {
+		http.Error(w, "Invalid messageId", http.StatusBadRequest)
+		return
+	}
 	var input struct {
 		Emoticon string `json:"emoticon"`
 	}
@@ -204,7 +212,11 @@ func (rt *_router) deleteMessage(w http.ResponseWriter, r *http.Request, ps http
 		return
 	}
 	midString := ps.ByName("messageId")
-	mId, _ := strconv.Atoi(midString)
+	mId, err := strconv.Atoi(midString)
+	if err != nil || mId <= 0 {
+		http.Error(w, "Invalid messageId", http.StatusBadRequest)
+		return
+	}
 	err = rt.db.DeleteMessage(id, mId)
 	if err != nil {
 		http.Error(w, "Error deleting message: "+err.Error(), http.StatusInternalServerError)
@@ -225,13 +237,18 @@ func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps htt
 		return
 	}
 	midString := ps.ByName("messageId")
-	mId, _ := strconv.Atoi(midString)
+	mId, err := strconv.Atoi(midString)
+	if err != nil || mId <= 0 {
+		http.Error(w, "Invalid messageId", http.StatusBadRequest)
+		return
+	}
 	var input struct {
 		ConversationIds []int `json:"conversationIds"`
 	}
 	err = json.NewDecoder(r.Body).Decode(&input)
 	if err != nil {
-		http.Error(w, "Invalid request body: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+		return
 	}
 	if err := validateConversationIDs(input.ConversationIds); err != nil {
 		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
@@ -262,9 +279,17 @@ func (rt *_router) deleteComment(w http.ResponseWriter, r *http.Request, ps http
 		return
 	}
 	midString := ps.ByName("messageId")
-	mId, _ := strconv.Atoi(midString)
+	mId, err := strconv.Atoi(midString)
+	if err != nil || mId <= 0 {
+		http.Error(w, "Invalid messageId", http.StatusBadRequest)
+		return
+	}
 	comIdString := ps.ByName("commentId")
-	comId, _ := strconv.Atoi(comIdString)
+	comId, err := strconv.Atoi(comIdString)
+	if err != nil || comId <= 0 {
+		http.Error(w, "Invalid commentId", http.StatusBadRequest)
+		return
+	}
 	err = rt.db.DeleteComment(id, comId, mId)
 	if err != nil {
 		http.Error(w, "Error deleting comment: "+err.Error(), http.StatusInternalServerError)
@@ -285,10 +310,14 @@ func (rt *_router) seeReactions(w http.ResponseWriter, r *http.Request, ps httpr
 		return
 	}
 	midString := ps.ByName("messageId")
-	mId, _ := strconv.Atoi(midString)
+	mId, err := strconv.Atoi(midString)
+	if err != nil || mId <= 0 {
+		http.Error(w, "Invalid messageId", http.StatusBadRequest)
+		return
+	}
 	reactions, err2 := rt.db.SeeReactions(id, mId)
 	if err2 != nil {
-		http.Error(w, "Error gtting reactions: "+err2.Error(), http.StatusInternalServerError)
+		http.Error(w, "Error getting reactions: "+err2.Error(), http.StatusInternalServerError)
 		return
 	}
 	resp := commentsListResponse{
@@ -313,7 +342,11 @@ func (rt *_router) replyMessage(w http.ResponseWriter, r *http.Request, ps httpr
 		return
 	}
 	midString := ps.ByName("messageId")
-	mId, _ := strconv.Atoi(midString)
+	mId, err := strconv.Atoi(midString)
+	if err != nil || mId <= 0 {
+		http.Error(w, "Invalid messageId", http.StatusBadRequest)
+		return
+	}
 	contentType := r.Header.Get("Content-Type")
 	if !strings.HasPrefix(contentType, "multipart/form-data") {
 		http.Error(w, "content type must be multipart/form-data", http.StatusBadRequest)
@@ -378,9 +411,6 @@ func (rt *_router) replyMessage(w http.ResponseWriter, r *http.Request, ps httpr
 		http.Error(w, "Error sending message: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-
 	replyLookup := map[int]database.Message{}
 	if m.Replied_to != 0 {
 		repliedMsg, rerr := rt.db.GetMessageByID(m.Replied_to)
@@ -391,6 +421,8 @@ func (rt *_router) replyMessage(w http.ResponseWriter, r *http.Request, ps httpr
 		replyLookup[repliedMsg.Id] = repliedMsg
 	}
 
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
 	if err = json.NewEncoder(w).Encode(mapMessageResponseWithReplyLookup(m, replyLookup)); err != nil {
 		http.Error(w, "Error encoding response: "+err.Error(), http.StatusInternalServerError)
 		return

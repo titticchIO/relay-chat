@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 func GetAuthenticatedId(r *http.Request) (int, error) {
@@ -24,7 +25,7 @@ func GetAuthenticatedId(r *http.Request) (int, error) {
 
 	// 3. Converti in intero e gestisci l'errore
 	id, err := strconv.Atoi(token)
-	if err != nil {
+	if err != nil || id <= 0 {
 		return 0, errors.New("token is not a valid user ID")
 	}
 
@@ -183,7 +184,8 @@ func validateEmoji(emoji string) error {
 	// Rimuovi spazi bianchi
 	emoji = strings.TrimSpace(emoji)
 
-	if len(emoji) < 1 || len(emoji) > 10 {
+	runeCount := utf8.RuneCountInString(emoji)
+	if runeCount < 1 || runeCount > 10 {
 		return errors.New("emoji must be between 1 and 10 characters")
 	}
 

@@ -12,7 +12,10 @@ import (
 var imageBaseURL = strings.TrimRight(os.Getenv("API_PUBLIC_URL"), "/")
 
 func setImageBaseURL(base string) {
-	imageBaseURL = strings.TrimRight(strings.TrimSpace(base), "/")
+	trimmed := strings.TrimRight(strings.TrimSpace(base), "/")
+	if trimmed != "" {
+		imageBaseURL = trimmed
+	}
 }
 
 type UserInput struct {
@@ -81,12 +84,12 @@ type GroupConversationResponse struct {
 }
 
 type ConversationPreviewResponse struct {
-	Id                int       `json:"id"`
-	LastMessage       string    `json:"lastMessage,omitempty"`
-	LastSender        string    `json:"lastSender,omitempty"`
-	ConversationPhoto *ImageURI `json:"conversationPhoto,omitempty"`
-	Name              string    `json:"name"`
-	Timestamp         time.Time `json:"timestamp,omitempty"`
+	Id                int        `json:"id"`
+	LastMessage       string     `json:"lastMessage,omitempty"`
+	LastSender        string     `json:"lastSender,omitempty"`
+	ConversationPhoto *ImageURI  `json:"conversationPhoto,omitempty"`
+	Name              string     `json:"name"`
+	Timestamp         *time.Time `json:"timestamp,omitempty"`
 }
 
 type CommentResponse struct {
@@ -265,7 +268,10 @@ func mapConversationPreviewResponse(c database.ConversationPreview) Conversation
 		LastMessage: c.LastMessage,
 		LastSender:  c.LastSender,
 		Name:        c.Name,
-		Timestamp:   c.Timestamp,
+	}
+	if !c.Timestamp.IsZero() {
+		ts := c.Timestamp
+		resp.Timestamp = &ts
 	}
 	if c.ConversationPhoto != "" {
 		resp.ConversationPhoto = &ImageURI{

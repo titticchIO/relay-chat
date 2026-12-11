@@ -83,6 +83,7 @@ func (db *appdbimpl) GetMyConversations(authId int) ([]ConversationPreview, erro
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	var cp []ConversationPreview
 	for rows.Next() {
 		var p ConversationPreview
@@ -174,9 +175,15 @@ func (db *appdbimpl) NewPrivateConversation(authId int, otherId int) (PrivateCon
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return PrivateConversation{}, err
 	}
+	tx, err := db.c.Begin()
+	if err != nil {
+		return PrivateConversation{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	queryC := `INSERT INTO conversations(type)
-	VALUES ("private")`
-	res, err := db.c.Exec(queryC)
+	VALUES ('private')`
+	res, err := tx.Exec(queryC)
 	if err != nil {
 		return PrivateConversation{}, err
 	}
@@ -186,23 +193,26 @@ func (db *appdbimpl) NewPrivateConversation(authId int, otherId int) (PrivateCon
 	}
 	queryauthUC := `INSERT INTO users_conversations(user, conversation)
 	VALUES (?, ?)`
-	_, err = db.c.Exec(queryauthUC, authId, cid)
+	_, err = tx.Exec(queryauthUC, authId, cid)
 	if err != nil {
 		return PrivateConversation{}, err
 	}
-	_, err = db.c.Exec(queryauthUC, otherId, cid)
+	_, err = tx.Exec(queryauthUC, otherId, cid)
 	if err != nil {
 		return PrivateConversation{}, err
 	}
 	var user1, user2 User
 	queryU := `SELECT id, username, photoProfile
 	FROM users WHERE id = ?`
-	err = db.c.QueryRow(queryU, authId).Scan(&user1.Id, &user1.Username, &user1.PhotoProfile)
+	err = tx.QueryRow(queryU, authId).Scan(&user1.Id, &user1.Username, &user1.PhotoProfile)
 	if err != nil {
 		return PrivateConversation{}, err
 	}
-	err = db.c.QueryRow(queryU, otherId).Scan(&user2.Id, &user2.Username, &user2.PhotoProfile)
+	err = tx.QueryRow(queryU, otherId).Scan(&user2.Id, &user2.Username, &user2.PhotoProfile)
 	if err != nil {
+		return PrivateConversation{}, err
+	}
+	if err = tx.Commit(); err != nil {
 		return PrivateConversation{}, err
 	}
 	var newConv PrivateConversation
@@ -215,9 +225,15 @@ func (db *appdbimpl) NewPrivateConversation(authId int, otherId int) (PrivateCon
 func (db *appdbimpl) NewGroupConversation(authId int, userIds []int, groupName string, groupPhoto string) (GroupConversation, error) {
 	groupPhoto = normalizeGroupPhotoPath(groupPhoto)
 
+	tx, err := db.c.Begin()
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	queryC := `INSERT INTO conversations(type, groupName, groupPhoto)
-	VALUES("group", ?, ?)`
-	res, err := db.c.Exec(queryC, groupName, groupPhoto)
+	VALUES('group', ?, ?)`
+	res, err := tx.Exec(queryC, groupName, groupPhoto)
 	if err != nil {
 		return GroupConversation{}, err
 	}
@@ -227,24 +243,39 @@ func (db *appdbimpl) NewGroupConversation(authId int, userIds []int, groupName s
 	}
 	queryUC := `INSERT INTO users_conversations(user, conversation)
 	VALUES (?, ?)`
-	_, err = db.c.Exec(queryUC, authId, cid)
+	queryU := `SELECT id, username, photoProfile
+	FROM users WHERE id = ?`
+
+	_, err = tx.Exec(queryUC, authId, cid)
 	if err != nil {
 		return GroupConversation{}, err
 	}
-	ul := make([]User, 0, len(userIds))
+	var creator User
+	if err = tx.QueryRow(queryU, authId).Scan(&creator.Id, &creator.Username, &creator.PhotoProfile); err != nil {
+		return GroupConversation{}, err
+	}
+
+	seen := map[int]bool{authId: true}
+	ul := make([]User, 0, len(userIds)+1)
+	ul = append(ul, creator)
 	for _, userId := range userIds {
-		_, err := db.c.Exec(queryUC, userId, cid)
+		if seen[userId] {
+			continue
+		}
+		seen[userId] = true
+		_, err := tx.Exec(queryUC, userId, cid)
 		if err != nil {
 			return GroupConversation{}, err
 		}
 		var u User
-		queryU := `SELECT id, username, photoProfile
-		FROM users WHERE id = ?`
-		err = db.c.QueryRow(queryU, userId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
+		err = tx.QueryRow(queryU, userId).Scan(&u.Id, &u.Username, &u.PhotoProfile)
 		if err != nil {
 			return GroupConversation{}, err
 		}
 		ul = append(ul, u)
+	}
+	if err = tx.Commit(); err != nil {
+		return GroupConversation{}, err
 	}
 	var gc GroupConversation
 	gc.Id = int(cid)
@@ -337,7 +368,7 @@ func (db *appdbimpl) SetGroupName(authId int, cid int, newName string) (GroupCon
 		return GroupConversation{}, errors.New("user is not a member of this group")
 	}
 	query := `SELECT COUNT(*) FROM conversations
-	WHERE id = ? and type = "group"`
+	WHERE id = ? and type = 'group'`
 	err = db.c.QueryRow(query, cid).Scan(&exists)
 	if err != nil {
 		return GroupConversation{}, err
@@ -386,22 +417,39 @@ func (db *appdbimpl) SetGroupName(authId int, cid int, newName string) (GroupCon
 }
 
 func (db *appdbimpl) AddToGroup(authId int, cid int, userIds []int) (GroupConversation, error) {
+	var exists int
+	groupQuery := `SELECT COUNT(*) FROM conversations
+	WHERE id = ? AND type = 'group'`
+	err := db.c.QueryRow(groupQuery, cid).Scan(&exists)
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	if exists == 0 {
+		return GroupConversation{}, errors.New("this is not a group")
+	}
+
 	query := `SELECT COUNT(*) FROM users_conversations
 	WHERE user = ? AND conversation = ?`
-	var exists int
-	err := db.c.QueryRow(query, authId, cid).Scan(&exists)
+	err = db.c.QueryRow(query, authId, cid).Scan(&exists)
 	if err != nil {
-		return GroupConversation{}, nil
+		return GroupConversation{}, err
 	}
 	if exists == 0 {
 		return GroupConversation{}, errors.New("the user is not in the group")
 	}
+
+	tx, err := db.c.Begin()
+	if err != nil {
+		return GroupConversation{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	for _, userId := range userIds {
 		queryUA := `SELECT COUNT(*)
 		FROM users_conversations WHERE user = ? and conversation = ?`
-		err = db.c.QueryRow(queryUA, userId, cid).Scan(&exists)
+		err = tx.QueryRow(queryUA, userId, cid).Scan(&exists)
 		if err != nil {
-			return GroupConversation{}, nil
+			return GroupConversation{}, err
 		}
 		if exists != 0 {
 			return GroupConversation{}, errors.New("the user is already in the group")
@@ -409,10 +457,14 @@ func (db *appdbimpl) AddToGroup(authId int, cid int, userIds []int) (GroupConver
 
 		query = `INSERT INTO users_conversations(user, conversation)
 		VALUES (?, ?)`
-		_, err = db.c.Exec(query, userId, cid)
+		_, err = tx.Exec(query, userId, cid)
 		if err != nil {
-			return GroupConversation{}, nil
+			return GroupConversation{}, err
 		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		return GroupConversation{}, err
 	}
 	var participants []User
 	rows, err := db.c.Query(queryGetParticipants, cid)
@@ -459,7 +511,7 @@ func (db *appdbimpl) SetGroupPhoto(authId int, cid int, file multipart.File, ext
 		return GroupConversation{}, errors.New("user is not a member of this group")
 	}
 	groupQuery := `SELECT COUNT(*) FROM conversations
-	WHERE id = ? AND type = "group"`
+	WHERE id = ? AND type = 'group'`
 	err = db.c.QueryRow(groupQuery, cid).Scan(&exists)
 	if err != nil {
 		return GroupConversation{}, err

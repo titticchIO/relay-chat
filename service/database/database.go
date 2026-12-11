@@ -85,8 +85,8 @@ func New(db *sql.DB) (AppDatabase, error) {
 			user INTEGER NOT NULL,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			FOREIGN KEY (conversation) REFERENCES conversations(id) ON DELETE CASCADE,
-			FOREIGN KEY (user) REFERENCES users(id) ON DELETE SET NULL,
-			FOREIGN KEY (replied_to) REFERENCES messages(id),
+			FOREIGN KEY (user) REFERENCES users(id) ON DELETE CASCADE,
+			FOREIGN KEY (replied_to) REFERENCES messages(id) ON DELETE SET NULL,
 		CHECK (message IS NOT NULL OR media IS NOT NULL)
 		);
 			CREATE TABLE comments (
@@ -105,6 +105,15 @@ func New(db *sql.DB) (AppDatabase, error) {
 		if err != nil {
 			return nil, fmt.Errorf("error creating database structure: %w", err)
 		}
+	}
+
+	indexStmt := `
+		CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation, created_at, id);
+		CREATE INDEX IF NOT EXISTS idx_comments_message ON comments(message);
+		CREATE INDEX IF NOT EXISTS idx_users_conversations_conversation ON users_conversations(conversation);
+	`
+	if _, err = db.Exec(indexStmt); err != nil {
+		return nil, fmt.Errorf("error creating database indexes: %w", err)
 	}
 
 	if err := ensureDefaultStorageAssets(); err != nil {
